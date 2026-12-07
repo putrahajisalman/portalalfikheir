@@ -1,0 +1,7 @@
+Pustaka Human 3.3.6 — pengenal wajah untuk fitur "Verifikasi wajah" di Absensi.
+Sumber : https://github.com/vladmandic/human (npm @vladmandic/human@3.3.6)
+Lisensi: MIT (lihat LICENSE.txt). Model ikut lisensi sumber aslinya:
+         BlazeFace & FaceMesh (Google MediaPipe), FaceRes (HSE-asavchenko/HSE_FaceRec_tf, Apache-2.0).
+Isi    : human.esm.js + models/ (blazeface, facemesh, faceres).
+Jangan dihapus atau diganti namanya. Berkas ini hanya diunduh HP karyawan
+bila Direktur menyalakan verifikasi wajah, lalu disimpan di cache browser.

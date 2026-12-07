@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="id" data-animasi="normal" data-mode="terang">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0A5C9E">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Verifikasi Dokumen — Alfi Kheir Property</title>
+  <link rel="icon" href="assets/img/favicon.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800&display=swap">
+  <link rel="stylesheet" href="css/app.css?v=1.2.0">
+  <style>
+    body { min-height: 100vh; min-height: 100dvh; background: radial-gradient(1200px 500px at 50% -180px, rgba(var(--orange-rgb), .16), transparent 70%), var(--surface-canvas); }
+    .v-wadah { max-width: 640px; margin: 0 auto; padding: 32px 18px calc(40px + env(safe-area-inset-bottom)); }
+    .v-kop { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+    .v-kop img { width: 46px; height: 46px; border-radius: 12px; background: #fff; border: 1px solid var(--border-subtle); object-fit: contain; padding: 4px; }
+    .v-kop b { display: block; font: 700 16px/1.2 var(--f-judul); }
+    .v-kop span { color: var(--teks-2); font-size: 12.5px; letter-spacing: .06em; text-transform: uppercase; }
+    .v-kartu { background: var(--surface-card); border: 1px solid var(--border-subtle); border-radius: var(--r-kartu); box-shadow: var(--bayang-1); padding: 22px; animation: vNaik .45s var(--ease-luxury) both; }
+    .v-kartu + .v-kartu { margin-top: 14px; animation-delay: 60ms; }
+    @keyframes vNaik { from { opacity: 0; transform: translateY(10px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
+    .v-cari { display: flex; gap: 10px; margin-top: 14px; }
+    .v-cari .inp { font-family: var(--f-judul); letter-spacing: .08em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+    .v-status { display: flex; gap: 14px; align-items: flex-start; }
+    .v-status .bulat { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+    .v-status.ok .bulat { background: var(--ok-bg); color: var(--ok-teks); } .v-status.gagal .bulat { background: var(--bahaya-bg); color: var(--bahaya-teks); } .v-status.warn .bulat { background: var(--warn-bg); color: var(--warn-teks); }
+    .v-status h2 { font-size: 19px; } .v-status p { color: var(--teks-2); margin-top: 4px; }
+    .v-rinci { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 18px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border-subtle); }
+    .v-rinci div span { display: block; font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--teks-2); margin-bottom: 2px; }
+    .v-rinci div b { font-weight: 600; word-break: break-word; }
+    .v-rinci .penuh { grid-column: 1 / -1; }
+    .v-hash { font: 500 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface-sub); border-radius: 10px; padding: 8px 10px; word-break: break-all; }
+    .v-ttd { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px dashed var(--border-subtle); }
+    .v-ttd:last-child { border-bottom: 0; }
+    .v-ttd .ik { color: var(--ok-teks); }
+    .v-unggah { margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .v-hasil-pdf { margin-top: 10px; font-weight: 600; }
+    .v-kaki { text-align: center; color: var(--teks-3); font-size: 12px; margin-top: 22px; }
+    .v-muat { height: 14px; border-radius: 8px; background: linear-gradient(105deg, var(--surface-sub) 30%, #fff 50%, var(--surface-sub) 70%); background-size: 300% 100%; animation: vKilau 1.3s linear infinite; }
+    @keyframes vKilau { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+    @media (max-width: 520px) { .v-rinci { grid-template-columns: minmax(0, 1fr); } .v-cari { flex-direction: column; } .v-cari .btn { width: 100%; } }
+  </style>
+</head>
+<body>
+  <main class="v-wadah">
+    <header class="v-kop"><img id="v-logo" src="assets/img/logo-ikon.png" alt=""><div><b id="v-nama">Alfi Kheir Property</b><span>Verifikasi dokumen resmi</span></div></header>
+    <section class="v-kartu">
+      <h1 style="font-size:22px">Periksa keaslian dokumen</h1>
+      <p style="color:var(--teks-2);margin-top:6px">Pindai QR pada dokumen, atau ketik kode verifikasi yang tercetak di bawah QR.</p>
+      <form class="v-cari" id="v-form" autocomplete="off">
+        <input class="inp" id="v-kode" name="k" placeholder="Kode verifikasi" maxlength="40" aria-label="Kode verifikasi" required>
+        <button class="btn brand" type="submit" id="v-tombol">Periksa</button>
+      </form>
+    </section>
+    <div id="v-hasil" aria-live="polite"></div>
+    <p class="v-kaki">Halaman ini hanya menampilkan data ringkas dokumen. Data pribadi disamarkan.</p>
+  </main>
+
+  <script src="js/config.js?v=1.2.0"></script>
+  <script src="js/core/ikon.js?v=1.2.0"></script>
+  <script src="js/core/api.js?v=1.2.0"></script>
+  <script src="js/verifikasi.js?v=1.2.0"></script>
+</body>
+</html>
