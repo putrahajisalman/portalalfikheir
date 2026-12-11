@@ -101,9 +101,9 @@
             { l: 'Pengguna', utama: true, f: function (u) { return '<div class="baris">' + A.avatar(u.nama) + '<div class="tumpuk" style="gap:0"><b>' + e(u.nama) + '</b><span class="redup mini">@' + e(u.username) + ' · ' + e(A.hp(u.wa)) + '</span></div></div>'; } },
             { l: 'Peran', f: function (u) { return A.chip(u.peranLabel, u.peran === 'DIREKTUR' ? 'brand kecil' : 'tint kecil'); } },
             { l: 'Lingkup', f: function (u) { return '<span class="kecil">' + (u.lingkup === 'SEMUA' ? 'Semua data' : 'Sendiri') + (u.lokasi && u.lokasi.length ? ' · ' + u.lokasi.map(function (id) { var p = A.proyek(id); return p ? p.Kode : id; }).join(', ') : '') + '</span>'; } },
-            { l: 'Status', f: function (u) { return (u.aktif ? A.chip('Aktif', 'ok kecil', true) : A.chip('Nonaktif', 'garis kecil', true)) + (u.terkunci ? ' ' + A.chip('Terkunci', 'bahaya kecil') : '') + (u.wajibGanti ? ' ' + A.chip('Wajib ganti PIN', 'warn kecil') : ''); } },
+            { l: 'Status', f: function (u) { return (u.arsip ? A.chip('Dihapus', 'bahaya kecil', true) : u.aktif ? A.chip('Aktif', 'ok kecil', true) : A.chip('Nonaktif', 'garis kecil', true)) + (u.terkunci ? ' ' + A.chip('Terkunci', 'bahaya kecil') : '') + (u.wajibGanti ? ' ' + A.chip('Wajib ganti PIN', 'warn kecil') : ''); } },
             { l: 'Login terakhir', f: function (u) { return '<span class="redup kecil">' + (u.login ? A.relatif(u.login) : '–') + '</span>'; } },
-            { l: '', kelas: 'angka', f: function (u) { return '<div class="baris" style="gap:4px;justify-content:flex-end"><button type="button" class="btn hantu mini" data-pg-ubah="' + e(u.id) + '">' + ik('edit', 'kecil') + 'Ubah</button>' + (u.peran !== 'DIREKTUR' ? '<button type="button" class="btn hantu mini" data-pg-reset="' + e(u.id) + '">' + ik('key', 'kecil') + 'Reset PIN</button>' : '') + '</div>'; } }] }) + '</div>' +
+            { l: '', kelas: 'angka', f: function (u) { return '<div class="baris bungkus" style="gap:4px;justify-content:flex-end">' + (u.arsip ? '' : '<button type="button" class="btn hantu mini" data-pg-ubah="' + e(u.id) + '">' + ik('edit', 'kecil') + 'Ubah</button>') + (u.peran !== 'DIREKTUR' && !u.arsip ? '<button type="button" class="btn hantu mini" data-pg-reset="' + e(u.id) + '">' + ik('key', 'kecil') + 'Reset PIN</button>' : '') + (!u.arsip ? '<button type="button" class="btn hantu mini" data-pg-user="' + e(u.id) + '">' + ik('user', 'kecil') + 'Username</button>' : '') + (u.peran !== 'DIREKTUR' ? (u.arsip   ? '<button type="button" class="btn hantu mini" data-pg-pulih="' + e(u.id) + '">' + ik('refresh', 'kecil') + 'Pulihkan</button>'   : '<button type="button" class="btn hantu mini bahaya" data-pg-hapus="' + e(u.id) + '">' + ik('trash', 'kecil') + 'Hapus</button>') : '') + '</div>'; } }] }) + '</div>' +
           '<div class="kartu pad"><h3 style="margin-bottom:12px">Marketing, agen & kanal</h3>' + A.tabel({ baris: d.marketing, semua: true, kolom: [{ l: 'Nama', utama: true, f: function (m) { return '<div class="baris">' + A.avatar(m.Nama, m.Foto, 'kecil') + '<b>' + e(m.Nama) + '</b></div>'; } }, { l: 'Tipe', k: 'Tipe' }, { l: 'WhatsApp', f: function (m) { return e(A.hp(m.WhatsApp)); } }, { l: 'Akun', f: function (m) { return m.PenggunaID ? A.chip('Terhubung', 'ok kecil') : '<span class="redup kecil">–</span>'; } }, { l: 'Status', f: function (m) { return m.Aktif === 'YA' ? A.chip('Aktif', 'ok kecil', true) : A.chip('Nonaktif', 'garis kecil', true); } }, { l: '', kelas: 'angka', f: function (m) { return '<button type="button" class="btn hantu mini" data-mkt-ubah="' + e(m.ID) + '">' + ik('edit', 'kecil') + 'Ubah</button>'; } }] }) + '</div>';
       });
     },
@@ -127,6 +127,33 @@
       ctx.on('click', '[data-pg-baru]', function () { formPg(null); });
       ctx.on('click', '[data-pg-ubah]', function (b) { formPg(cari(b.dataset.pgUbah)); });
       ctx.on('click', '[data-pg-reset]', function (b) { var u = cari(b.dataset.pgReset); A.mintaPin({ judul: 'Reset PIN ' + u.nama, ringkas: 'PIN baru acak dibuat & sesi lama dicabut.', aksi: function (pin) { return API.tulis('panel.penggunaResetPin', { id: u.id, pinKonfirmasi: pin }); } }).then(function (r) { if (r && r.data) tampilPin(r.data.pinAwal || r.data.pin, u.username); }); });
+      ctx.on('click', '[data-pg-user]', function (b) {
+        var u = cari(b.dataset.pgUser);
+        A.mintaIsian({ judul: 'Ubah username', sub: u.nama + ' · sekarang @' + u.username, ikon: 'user', ok: 'Lanjut',
+          bidang: [{ k: 'username', l: 'Username baru', wajib: true, nilai: u.username, bantu: '3–30 karakter: huruf kecil, angka, titik, atau garis.' },
+            { k: 'alasan', l: 'Alasan', tipe: 'area', ph: 'mis. ganti nama panggilan, salah ketik saat dibuat' }]
+          }).then(function (v) {
+          if (!v || !v.username || v.username.toLowerCase() === String(u.username).toLowerCase()) return;
+          A.mintaPin({ judul: 'Ubah username ' + u.nama, ringkas: 'Sesi lamanya dicabut. Ia harus masuk memakai username baru.',
+            aksi: function (pin) { return API.tulis('panel.penggunaUsername', { id: u.id, username: v.username, alasan: v.alasan, pinKonfirmasi: pin }); } }).then(selesai);
+        });
+      });
+      ctx.on('click', '[data-pg-hapus]', function (b) {
+        var u = cari(b.dataset.pgHapus);
+        A.mintaIsian({ judul: 'Hapus akun ' + u.nama, bahaya: true, ikon: 'trash', ok: 'Lanjut',
+          info: 'Akun diarsipkan, bukan dihapus dari database: riwayat, jejak audit, dan dokumen yang pernah dibuatnya tetap utuh. Ia tidak bisa masuk lagi, dan nomor WhatsApp-nya bebas dipakai akun baru. Bisa dipulihkan.',
+          bidang: [{ k: 'alasan', l: 'Alasan penghapusan', tipe: 'area', wajib: true, ph: 'mis. sudah tidak bekerja di sini' }]
+          }).then(function (v) {
+          if (!v) return;
+          A.mintaPin({ judul: 'Konfirmasi hapus akun', ringkas: u.nama + ' (@' + u.username + ')',
+            aksi: function (pin) { return API.tulis('panel.penggunaArsip', { id: u.id, alasan: v.alasan, pinKonfirmasi: pin }); } }).then(selesai);
+        });
+      });
+      ctx.on('click', '[data-pg-pulih]', function (b) {
+        var u = cari(b.dataset.pgPulih);
+        A.mintaPin({ judul: 'Pulihkan akun ' + u.nama, ringkas: 'Akun dikembalikan dalam keadaan nonaktif. Aktifkan lewat tombol Ubah bila perlu.',
+          aksi: function (pin) { return API.tulis('panel.penggunaArsip', { id: u.id, pulihkan: true, pinKonfirmasi: pin }); } }).then(selesai);
+      });
       function formMkt(m) { A.mintaIsian({ judul: m ? 'Ubah marketing' : 'Marketing / agen baru', ikon: 'users', ok: 'Simpan', bidang: [{ k: 'nama', l: 'Nama', wajib: true, nilai: m && m.Nama }, { k: 'tipe', l: 'Tipe', tipe: 'pilih', opsi: [['Staf', 'Staf'], ['Agen mitra', 'Agen mitra'], ['Referral', 'Referral'], ['Kanal iklan', 'Kanal iklan']], nilai: m ? m.Tipe : 'Agen mitra', kosong: false }, { k: 'wa', l: 'WhatsApp', tipe: 'wa', nilai: m && m.WhatsApp }, { k: 'aktif', l: 'Aktif', tipe: 'saklar', nilai: m ? m.Aktif === 'YA' : true }],
         aksi: function (v) { return API.tulis('panel.marketingSimpan', { id: m ? m.ID : '', nama: v.nama, tipe: v.tipe, wa: v.wa, aktif: v.aktif }); } }).then(selesai); }
       ctx.on('click', '[data-mkt-baru]', function () { formMkt(null); });

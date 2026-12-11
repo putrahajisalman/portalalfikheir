@@ -17,7 +17,7 @@ Data tersimpan di 5 Google Spreadsheet dan folder Google Drive milik akun Direkt
 
 Selama `js/config.js` belum berisi URL server, aplikasi otomatis berjalan dalam **Mode Demo**: backend dijalankan di browser dan data contoh (4 proyek, 190 kavling, 128 konsumen, ±350 transaksi keuangan, ±900 foto progres ilustrasi, dokumen resmi ber-QR) disimpan hanya di browser itu.
 
-- Akun demo: `direktur`, `sri` (Manajer Operasional), `rian` (Marketing), `citra` (Admin KPR), `syarif` (Pengawas), `rizki` (Pembelian), `budi` (Keuangan) — **PIN semua: 246810**. Di halaman login tersedia tombol masuk cepat.
+- Akun demo: `direktur`, `sri` (Manager), `rian` (Marketing), `citra` (Admin KPR), `syarif` (Pengawas), `rizki` (Pembelian), `budi` (Keuangan) — **PIN semua: 246810**. Di halaman login tersedia tombol masuk cepat.
 - Menu profil → **Atur ulang data demo** untuk kembali ke data awal.
 - Setelah URL server diisi, Mode Demo tetap bisa dibuka dengan menambahkan `?demo` di alamat, misalnya `https://username.github.io/alfi-kheir/?demo`.
 
@@ -260,13 +260,13 @@ Tempel ulang **Kode.gs, Absensi.gs, Setup.gs** (atau semua berkas) → jalankan 
 
 ## 14. Baru di v1.3.0
 
-### 14a. Peran Manajer Operasional
+### 14a. Peran Manager
 
 Peran ketujuh yang memegang keputusan harian, sementara Direktur tetap memegang akun, aturan, dan uang.
 
-**Membuat akunnya:** Panel Kontrol → Pengguna & marketing → tambah pengguna → Peran: **Manajer Operasional**. PIN awal tampil sekali, wajib diganti saat login pertama.
+**Membuat akunnya:** Panel Kontrol → Pengguna & marketing → tambah pengguna → Peran: **Manager**. PIN awal tampil sekali, wajib diganti saat login pertama.
 
-**Mengatur kewenangannya:** Panel Kontrol → **Peran & izin** → pilih *Manajer Operasional*. Enam kewenangan baru bisa dinyalakan atau dimatikan satu per satu:
+**Mengatur kewenangannya:** Panel Kontrol → **Peran & izin** → pilih *Manager*. Enam kewenangan baru bisa dinyalakan atau dimatikan satu per satu:
 
 | Izin | Artinya |
 | :-- | :-- |
@@ -281,7 +281,7 @@ Bawaannya semua menyala. Matikan yang tidak dikehendaki, lalu Simpan dengan PIN.
 
 **Yang tetap hanya Direktur, dan tidak bisa diberikan ke siapa pun:** menambah atau mengubah akun dan mereset PIN, mengubah matriks peran, mengubah aturan bisnis dan batas persetujuan, tutup buku, audit log, impor data lama, cara masuk, pengaturan WhatsApp, template dokumen, dan Go Live. Tiga hal pertama sengaja dikunci: tanpa itu, orang yang menyetujui pengeluaran bisa menaikkan batasnya sendiri atau membuat akun baru.
 
-**Persetujuan pengeluaran.** Masukkan `MANAJER` sebagai salah satu tingkat di Panel Kontrol → Aturan bisnis → Persetujuan keuangan, lalu tentukan batas nominalnya. Pengaju tetap tidak pernah bisa menyetujui pengajuannya sendiri.
+**Persetujuan pengeluaran.** Masukkan `MANAGER` sebagai salah satu tingkat di Panel Kontrol → Aturan bisnis → Persetujuan keuangan, lalu tentukan batas nominalnya. Pengaju tetap tidak pernah bisa menyetujui pengajuannya sendiri.
 
 **Tanda tangan dokumen.** Manajer harus didaftarkan dulu di Panel Kontrol → Template dokumen & pejabat, lengkap dengan spesimen tanda tangannya. Dokumen terbit atas nama dan jabatannya sendiri, bukan atas nama Direktur. Jenis dokumen yang boleh ia tandatangani mengikuti izin *Buat draf dokumen resmi* (bawaan: Kuitansi dan BAST).
 
@@ -316,3 +316,27 @@ Kalau aplikasi masih terasa lambat pada pembukaan pertama setelah lama tidak dip
 3. Jalankan **`perbaikiRantaiAudit`** sekali bila peringatan integritas sedang muncul.
 4. **Deploy → Manage deployments → ✏ Edit → Versi: Versi baru → Deploy.**
 5. Unggah frontend baru, lalu minta staf menekan Ctrl+Shift+R.
+
+### 14g. Ubah username & hapus akun
+
+Di **Panel Kontrol → Pengguna & marketing**, tiap baris kini punya tombol **Username** dan **Hapus** di samping *Ubah* dan *Reset PIN*. Keduanya hanya untuk Direktur dan meminta konfirmasi PIN.
+
+**Ubah username.** Username adalah kredensial login, jadi setelah diubah sesi lama orang itu dicabut dan ia harus masuk memakai username baru. Username yang sudah dipakai akun lain ditolak. Perubahannya tercatat di audit log lengkap dengan username lama dan barunya.
+
+**Hapus akun.** Akun **diarsipkan**, bukan dihapus dari spreadsheet. Alasannya: riwayat status konsumen, baris audit log, foto progres, dan dokumen yang pernah ia buat semuanya menunjuk ke akun itu — kalau barisnya dibuang, riwayat tersebut menjadi yatim dan rantai audit ikut rusak.
+
+Setelah dihapus:
+
+- Akun tidak bisa masuk lagi dan sesinya langsung dicabut.
+- Statusnya tampil sebagai **Dihapus** di daftar pengguna.
+- Nomor WhatsApp-nya bebas dipakai akun baru.
+- Namanya tetap muncul di riwayat lama, sebagaimana mestinya.
+- Tombol **Pulihkan** mengembalikannya dalam keadaan nonaktif; aktifkan lewat *Ubah* bila perlu.
+
+Yang ditolak sistem: menghapus akun Direktur, menghapus akun sendiri, menghapus tanpa alasan, dan menghapus akun yang masih terdaftar sebagai pejabat penanda tangan aktif (nonaktifkan dulu di Template dokumen & pejabat).
+
+### 14h. Nama peran yang rapi
+
+Peran yang Anda buat sendiri di **Peran & izin** dan belum diberi label kini tampil rapi, bukan sebagai kunci huruf besar: `MANAGER` menjadi *Manager*, `KEPALA_TIM` menjadi *Kepala Tim*.
+
+Peran bawaan **Manager** memakai kunci `MANAGER`. Kalau Anda sudah terlanjur membuat peran bernama `MANAGER` sendiri di v1.2.0, akun yang memakainya **langsung menjadi peran Manager bawaan** setelah pembaruan — tidak ada peran kembar dan tidak perlu memindahkan akun. Izin yang pernah Anda setel sendiri tetap dipakai; izin yang belum pernah disetel mengikuti bawaan Manager (semuanya menyala). Periksa sekali di **Peran & izin → Manager** setelah memperbarui, lalu matikan yang tidak dikehendaki.
