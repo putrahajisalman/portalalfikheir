@@ -1,10 +1,10 @@
-# Panduan Instalasi — Alfi Kheir Property v1.2.0
+# Panduan Instalasi — Alfi Kheir Property v1.3.0
 
 Aplikasi terdiri dari dua bagian yang dipasang terpisah:
 
 | Bagian | Isi | Dipasang di |
 | :-- | :-- | :-- |
-| **Backend** | 11 berkas `.gs` + `appsscript.json` | Google Apps Script di **akun Google Direktur** |
+| **Backend** | 13 berkas `.gs` + `appsscript.json` | Google Apps Script di **akun Google Direktur** |
 | **Frontend** | ZIP `alfi-kheir-property-frontend.zip` (berisi `index.html`, `css/`, `js/`, `assets/`, dll.) | GitHub Pages |
 
 Data tersimpan di 5 Google Spreadsheet dan folder Google Drive milik akun Direktur. Staf tidak memakai akun Google — mereka masuk dengan username + PIN aplikasi.
@@ -17,7 +17,7 @@ Data tersimpan di 5 Google Spreadsheet dan folder Google Drive milik akun Direkt
 
 Selama `js/config.js` belum berisi URL server, aplikasi otomatis berjalan dalam **Mode Demo**: backend dijalankan di browser dan data contoh (4 proyek, 190 kavling, 128 konsumen, ±350 transaksi keuangan, ±900 foto progres ilustrasi, dokumen resmi ber-QR) disimpan hanya di browser itu.
 
-- Akun demo: `direktur`, `rian` (Marketing), `citra` (Admin KPR), `syarif` (Pengawas), `rizki` (Pembelian), `budi` (Keuangan) — **PIN semua: 246810**. Di halaman login tersedia tombol masuk cepat.
+- Akun demo: `direktur`, `sri` (Manajer Operasional), `rian` (Marketing), `citra` (Admin KPR), `syarif` (Pengawas), `rizki` (Pembelian), `budi` (Keuangan) — **PIN semua: 246810**. Di halaman login tersedia tombol masuk cepat.
 - Menu profil → **Atur ulang data demo** untuk kembali ke data awal.
 - Setelah URL server diisi, Mode Demo tetap bisa dibuka dengan menambahkan `?demo` di alamat, misalnya `https://username.github.io/alfi-kheir/?demo`.
 
@@ -53,7 +53,7 @@ Setup aman dijalankan ulang: tidak menimpa data, kunci rahasia, maupun PIN yang 
 
 ### 1d. Deploy sebagai Web App
 1. **Terapkan → Deployment baru** → ikon ⚙ → pilih **Aplikasi web**.
-2. Deskripsi: `v1.2.0` · **Jalankan sebagai: Saya** · **Siapa yang memiliki akses: Siapa saja**.
+2. Deskripsi: `v1.3.0` · **Jalankan sebagai: Saya** · **Siapa yang memiliki akses: Siapa saja**.
 3. Klik **Terapkan** → salin **URL aplikasi web** (berakhiran `/exec`).
 4. Uji: buka `URL…/exec?action=publik.identitas` di browser. Harus tampil JSON berisi `"success":true` dan nama aplikasi.
 
@@ -102,7 +102,7 @@ PIN tidak pernah disimpan — yang tersimpan hanya hash + salt di sheet `Penggun
    ```bash
    git init
    git add .
-   git commit -m "Alfi Kheir Property v1.0.0"
+   git commit -m "Alfi Kheir Property v1.3.0"
    git branch -M main
    git remote add origin https://github.com/USERNAME/alfi-kheir.git
    git push -u origin main
@@ -157,6 +157,7 @@ PIN tidak pernah disimpan — yang tersimpan hanya hash + salt di sheet `Penggun
 | `resetPinDirektur` | PIN Direktur lupa/terkunci → PIN baru tampil di log, wajib diganti |
 | `rotasiSecretSesi` | Keluarkan semua pengguna dari semua perangkat (mis. curiga token bocor) |
 | `cekIntegritasAudit` | Periksa rantai hash Audit Log sekarang |
+| `perbaikiRantaiAudit` | **Baru v1.3.0.** Pulihkan rantai audit yang terlanjur putus. Isi catatan tidak diubah; perbaikannya sendiri tercatat sebagai baris `RANTAI_DIPERBAIKI` |
 | `pasangTrigger` | Pasang ulang trigger bila terhapus |
 | `matikanKeepWarm` | Hentikan pemanasan server per menit (hemat kuota) |
 | `cekPerforma` | Ringkasan ukuran data, trigger, kuota |
@@ -254,3 +255,64 @@ Bawaannya **mati**: absensi tetap memakai foto + GPS seperti v1.1.0. Pengenalan 
 
 ### 13e. Memperbarui dari v1.1.0
 Tempel ulang **Kode.gs, Absensi.gs, Setup.gs** (atau semua berkas) → jalankan `setupAppEnvironment` (membuat tabel `Wajah` dan menambah kolom baru di `Absensi` tanpa mengubah data) → **Deploy → Manage deployments → Edit → New version** → unggah frontend baru termasuk folder `vendor/`.
+
+---
+
+## 14. Baru di v1.3.0
+
+### 14a. Peran Manajer Operasional
+
+Peran ketujuh yang memegang keputusan harian, sementara Direktur tetap memegang akun, aturan, dan uang.
+
+**Membuat akunnya:** Panel Kontrol → Pengguna & marketing → tambah pengguna → Peran: **Manajer Operasional**. PIN awal tampil sekali, wajib diganti saat login pertama.
+
+**Mengatur kewenangannya:** Panel Kontrol → **Peran & izin** → pilih *Manajer Operasional*. Enam kewenangan baru bisa dinyalakan atau dimatikan satu per satu:
+
+| Izin | Artinya |
+| :-- | :-- |
+| Verifikasi progres & buka kembali tahap | Menyetujui foto progres pembangunan dari pengawas |
+| Nyatakan rumah siap serah terima (QC) | Menutup tahap QC |
+| Konfirmasi serah terima rumah | Menyetujui pengajuan serah terima dari Admin KPR |
+| Putuskan izin & cuti karyawan | Menyetujui atau menolak pengajuan cuti |
+| Lihat absensi & rekap semua karyawan | Membuka kehadiran seluruh staf |
+| Tanda tangani dokumen resmi | Menandatangani dokumen, **atas namanya sendiri** |
+
+Bawaannya semua menyala. Matikan yang tidak dikehendaki, lalu Simpan dengan PIN.
+
+**Yang tetap hanya Direktur, dan tidak bisa diberikan ke siapa pun:** menambah atau mengubah akun dan mereset PIN, mengubah matriks peran, mengubah aturan bisnis dan batas persetujuan, tutup buku, audit log, impor data lama, cara masuk, pengaturan WhatsApp, template dokumen, dan Go Live. Tiga hal pertama sengaja dikunci: tanpa itu, orang yang menyetujui pengeluaran bisa menaikkan batasnya sendiri atau membuat akun baru.
+
+**Persetujuan pengeluaran.** Masukkan `MANAJER` sebagai salah satu tingkat di Panel Kontrol → Aturan bisnis → Persetujuan keuangan, lalu tentukan batas nominalnya. Pengaju tetap tidak pernah bisa menyetujui pengajuannya sendiri.
+
+**Tanda tangan dokumen.** Manajer harus didaftarkan dulu di Panel Kontrol → Template dokumen & pejabat, lengkap dengan spesimen tanda tangannya. Dokumen terbit atas nama dan jabatannya sendiri, bukan atas nama Direktur. Jenis dokumen yang boleh ia tandatangani mengikuti izin *Buat draf dokumen resmi* (bawaan: Kuitansi dan BAST).
+
+**Panel Kontrol untuk Manajer.** Manajer hanya melihat satu halaman, yaitu **Persetujuan**, dan hanya bila izin konfirmasi serah terima menyala. Halaman Panel lainnya tetap tertutup, baik dari menu maupun bila alamatnya diketik langsung.
+
+### 14b. Perbaikan rantai audit
+
+Peringatan "integritas terganggu" yang muncul berulang disebabkan cacat penulisan: nilai rantai dibaca di awal permintaan, lalu dipakai lagi di akhir, sehingga dua permintaan yang berbarengan bisa menyambung dari titik yang sama. Sejak v1.3.0 nilainya dibaca ulang di dalam kunci, tepat sebelum ditulis.
+
+Rantai yang **sudah terlanjur putus** tidak hilang sendiri. Jalankan sekali dari editor Apps Script: pilih fungsi **`perbaikiRantaiAudit`** → ▶ Jalankan → baca Log eksekusi. Isi catatan tidak diubah, hanya sidik jarinya dihitung ulang, dan perbaikannya tercatat sebagai baris `RANTAI_DIPERBAIKI` berisi tanggal dan jumlah baris.
+
+### 14c. Perbaikan tampilan gambar
+
+Foto proyek, foto unit, dan foto progres yang diunggah kini tampil sebagaimana mestinya. Foto yang sudah telanjur diunggah sebelum v1.3.0 tidak perlu diunggah ulang — penyimpanannya tidak berubah, hanya cara menampilkannya yang diperbaiki. Rinciannya ada di **PANDUAN-UPLOAD-GAMBAR.md**.
+
+### 14d. Tambah unit per proyek
+
+Di Panel Kontrol → Proyek & unit, tiap kartu proyek kini punya tombol **Tambah unit** untuk membuat satu unit saja, lengkap dengan foto rumah opsional. Tombol **Tambah unit massal** tetap ada untuk membuat serentetan nomor sekaligus.
+
+### 14e. Kecepatan
+
+- Permintaan saat aplikasi dibuka digabung menjadi satu eksekusi server, termasuk data absensi hari ini (sebelumnya terpisah).
+- Latar belakang halaman login tidak lagi ikut dikirim setiap kali aplikasi dibuka. Pada uji dengan latar 300 KB, muatan boot turun dari 401 KB menjadi 13 KB.
+- Foto progres dimuat hanya saat tergulir ke layar.
+
+Kalau aplikasi masih terasa lambat pada pembukaan pertama setelah lama tidak dipakai, itu ciri khas server Apps Script yang "dingin". Pastikan **Keep-warm** menyala di Panel Kontrol → Sistem & cadangan (bawaannya menyala), dan trigger `pemicuMenit` masih terpasang.
+
+### 14f. Memperbarui dari v1.2.0
+
+1. Tempel ulang **semua berkas `.gs`** (yang berubah: Kode, Panel, Konsumen, Pembangunan, Dashboard, Absensi, DocEngine, Notifikasi, Setup).
+2. Jalankan **`setupAppEnvironment`** sekali — aditif, tidak mengubah data.
+3. Jalankan **`perbaikiRantaiAudit`** sekali bila peringatan integritas sedang muncul.
+4. **Deploy → Manage deployments → ✏ Edit → Versi: Versi baru → Deploy.**
+5. Unggah frontend baru, lalu minta staf menekan Ctrl+Shift+R.

@@ -13,7 +13,7 @@
   var URL_SIAP = /^https:\/\/script\.google(usercontent)?\.com\/.+\/exec/.test(URL_GAS) && !/GANTI|XXXX/.test(URL_GAS);
   var SEGAR_MS = 20000, BATAS_MS = 45000, BATAS_LAMA = { 'sistem.goLive': 300000 };
   var Cache = {}, inflight = {}, epoch = 0, antre = null;
-  var BACA_TANPA_BATCH = /^(absen\.hariIni|auth\.|publik\.|batch$|laporan\.buat|berkas\.lihat|de\.unduh|crm\.export|panel\.backup)/;
+  var BACA_TANPA_BATCH = /^(auth\.|publik\.|batch$|laporan\.buat|berkas\.lihat|de\.unduh|crm\.export|panel\.backup)/;
 
   var API = W.API = {
     URL_SIAP: URL_SIAP,
@@ -21,7 +21,7 @@
     sesi: null,
     versiServer: '',
     demoAkun: [
-      { u: 'direktur', n: 'Hendra Saputra', p: 'Direktur' }, { u: 'rian', n: 'Rian Pratama', p: 'Marketing' }, { u: 'citra', n: 'Citra Lestari', p: 'Admin KPR' },
+      { u: 'direktur', n: 'Hendra Saputra', p: 'Direktur' }, { u: 'sri', n: 'Sri Wahyuni', p: 'Manajer' }, { u: 'rian', n: 'Rian Pratama', p: 'Marketing' }, { u: 'citra', n: 'Citra Lestari', p: 'Admin KPR' },
       { u: 'syarif', n: 'Syarif Hidayat', p: 'Pengawas' }, { u: 'rizki', n: 'Ahmad Rizki', p: 'Pembelian' }, { u: 'budi', n: 'Budi Hartono', p: 'Keuangan' }
     ],
     PIN_DEMO: '246810'

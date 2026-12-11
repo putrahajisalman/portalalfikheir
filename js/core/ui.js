@@ -40,7 +40,24 @@
   A.tambahHari = function (s, n) { var d = keTgl(s) || new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   A.inisial = function (n) { return String(n || '?').trim().split(/\s+/).slice(0, 2).map(function (x) { return x[0]; }).join('').toUpperCase(); };
   A.hp = function (s) { s = String(s || ''); return s.replace(/^(\d{4})(\d{4})(\d+)$/, '$1-$2-$3'); };
-  A.urlBerkas = function (f) { f = String(f || ''); return f.indexOf('demo:') === 0 ? f.slice(5) : f; };
+  /* Gambar pengganti saat foto belum ada / tidak bisa ditampilkan (tanpa berkas tambahan). */
+  A.FOTO_KOSONG = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90"><rect width="160" height="90" fill="%23EEF2F7"/>' +
+    '<g fill="none" stroke="%23B6C2D2" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">' +
+    '<path d="M62 50 80 36l18 14"/><path d="M67 48v12h26V48"/></g>' +
+    '<text x="80" y="76" font-family="system-ui,sans-serif" font-size="8" fill="%238FA0B4" text-anchor="middle">belum ada foto</text></svg>');
+  /* Nilai foto → alamat yang bisa dipakai <img src>.
+   *   ''            → gambar pengganti
+   *   'demo:berkas' → berkas ilustrasi di repo
+   *   'data:…'      → foto yang sudah disisipkan backend
+   *   'file:<id>'   → ID Drive mentah; backend seharusnya sudah mengubahnya.
+   *                   Kalau masih lolos (mis. muatan lama dari cache), tampilkan pengganti,
+   *                   jangan diteruskan ke <img src> karena hasilnya ikon gambar rusak. */
+  A.urlBerkas = function (f) {
+    f = String(f || '');
+    if (!f || f.indexOf('file:') === 0) return A.FOTO_KOSONG;
+    return f.indexOf('demo:') === 0 ? f.slice(5) : f;
+  };
   MR.formatOdo.rp = function (v) { return A.rpS(v); };
   MR.formatOdo.persen = function (v) { return A.angka(v, 1) + '%'; };
 
@@ -49,6 +66,8 @@
   A.izin = function (k) { return A.boot && A.boot.izin ? (A.boot.izin[k] || '') : ''; };
   A.boleh = function (k) { var v = A.izin(k); return !!v && v !== 'TIDAK'; };
   A.direktur = function () { return A.boot && A.boot.user && A.boot.user.peran === 'DIREKTUR'; };
+  /* Direktur, ATAU peran lain yang diberi izin setara di Panel → Peran & izin. */
+  A.setara = function (k) { return A.direktur() || A.boleh(k); };
   A.peran = function () { return A.boot && A.boot.user ? A.boot.user.peran : ''; };
   A.namaStatus = function (no) { var s = (A.boot && A.boot.status || []).filter(function (x) { return x.no === Number(no); })[0]; return s ? s.nama : (Number(no) === 0 ? 'Batal' : 'Status ' + no); };
   A.statusPendek = function (no) { var s = (A.boot && A.boot.status || []).filter(function (x) { return x.no === Number(no); })[0]; return s ? s.singkat : ''; };
@@ -57,8 +76,35 @@
   A.labelJalur = function (k) { var j = (A.boot && A.boot.jalur || []).filter(function (x) { return x.kode === k; })[0]; return j ? j.nama : (k || '–'); };
 
   /* ---------------- komponen kecil ---------------- */
+  /* Foto yang tersimpan di Drive tidak punya alamat langsung: harus diambil lewat
+   * backend. Tandai elemennya dengan data-foto-muat='{"id":…,"sumber":…}', lalu panggil
+   * A.fotoMalas(wadah) setelah render. Hanya foto yang terlihat di layar yang diambil. */
+  A.fotoMalas = function (akar) {
+    var els = (akar || D).querySelectorAll('[data-foto-muat]');
+    if (!els.length) return;
+    function muat(el) {
+      if (el._fotoMuat) return; el._fotoMuat = 1;
+      var o; try { o = JSON.parse(el.getAttribute('data-foto-muat')); } catch (x) { return; }
+      API.panggil('berkas.lihat', o).then(function (h) {
+        var d = h.data || {}, img = el.querySelector('img');
+        if (img) img.src = d.url ? d.url : 'data:' + d.mime + ';base64,' + d.b64;
+      }, function () { });
+    }
+    if (!W.IntersectionObserver) { [].forEach.call(els, muat); return; }
+    var io = new W.IntersectionObserver(function (ds) {
+      ds.forEach(function (x) { if (x.isIntersecting) { muat(x.target); io.unobserve(x.target); } });
+    }, { rootMargin: '250px' });
+    [].forEach.call(els, function (el) { io.observe(el); });
+  };
+  /* Penanda HTML untuk A.fotoMalas. Foto demo sudah punya alamat, jadi tidak ditandai. */
+  A.tandaFoto = function (f, sumber, jenis) {
+    if (!f || f.demo || !f.id) return '';
+    var o = { id: f.id, sumber: sumber }; if (jenis) o.jenis = jenis;
+    return " data-foto-muat='" + JSON.stringify(o).replace(/'/g, '&#39;') + "'";
+  };
   A.avatar = function (nama, foto, kelas) {
-    var u = A.urlBerkas(foto);
+    /* orang tanpa foto tampil sebagai inisial, bukan gambar pengganti rumah */
+    var f = String(foto || ''), u = f && f.indexOf('file:') !== 0 ? A.urlBerkas(f) : '';
     return '<span class="avatar' + (kelas ? ' ' + kelas : '') + '">' + (u ? '<img src="' + e(u) + '" alt="" loading="lazy">' : e(A.inisial(nama))) + '</span>';
   };
   A.chip = function (teks, kelas, titik) { return '<span class="chip ' + (kelas || '') + '">' + (titik ? '<i class="titik"></i>' : '') + e(teks) + '</span>'; };

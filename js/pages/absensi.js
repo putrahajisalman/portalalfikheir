@@ -209,10 +209,10 @@
 
   TAB.riwayat = function (ctx) {
     var st = ctx.st; st.bulan = st.bulan || bulanIni(); st.hal = st.hal || 1;
-    return API.baca('absen.riwayat', { bulan: st.bulan, semua: A.direktur() }).then(function (d) {
+    return API.baca('absen.riwayat', { bulan: st.bulan, semua: A.setara('absen.lihatSemua') }).then(function (d) {
       if (ctx.basi()) return;
       var baris = st.periksa ? d.daftar.filter(perluPeriksa) : d.daftar, jml = d.daftar.filter(perluPeriksa).length;
-      ctx.el.innerHTML = kepala('riwayat', (A.direktur() ? '<label class="cek"><input type="checkbox" data-periksa' + (st.periksa ? ' checked' : '') + '> Perlu diperiksa (' + jml + ')</label>' : '') + '<input type="month" class="inp" data-bulan value="' + e(st.bulan) + '" aria-label="Bulan">') + '<div class="kartu pad">' + A.tabel({ baris: baris, per: 25, hal: st.hal, kosong: 'Belum ada absensi pada bulan ini', kolom: [
+      ctx.el.innerHTML = kepala('riwayat', (A.setara('absen.lihatSemua') ? '<label class="cek"><input type="checkbox" data-periksa' + (st.periksa ? ' checked' : '') + '> Perlu diperiksa (' + jml + ')</label>' : '') + '<input type="month" class="inp" data-bulan value="' + e(st.bulan) + '" aria-label="Bulan">') + '<div class="kartu pad">' + A.tabel({ baris: baris, per: 25, hal: st.hal, kosong: 'Belum ada absensi pada bulan ini', kolom: [
         { l: 'Karyawan', utama: true, f: function (r) { return '<b>' + e(r.nama) + '</b><div class="redup mini">' + e(r.peran) + '</div>'; } },
         { l: 'Tanggal', f: function (r) { return A.tgl(r.tanggal); } },
         { l: 'Masuk', f: function (r) { return e(r.masuk) + '<div class="redup mini">' + e(r.lokasiMasuk) + '</div>'; } },
@@ -260,7 +260,7 @@
   TAB.cuti = function (ctx) {
     return API.baca('cuti.daftar', {}).then(function (d) {
       if (ctx.basi()) return;
-      var dir = A.direktur();
+      var dir = A.setara('absen.lihatSemua');
       ctx.el.innerHTML = kepala('cuti', dir ? '' : '<button type="button" class="btn brand" data-a="ajukan">' + ik('edit') + 'Ajukan izin / cuti</button>') +
         (dir ? '' : '<div class="blok-sub" style="margin-bottom:14px">Sisa cuti tahunan: <b>' + d.sisa + '</b> dari ' + d.kuota + ' hari (pengajuan yang menunggu ikut diperhitungkan).</div>') +
         '<div class="kartu pad">' + A.tabel({ baris: d.daftar, semua: true, kosong: 'Belum ada pengajuan', kolom: [

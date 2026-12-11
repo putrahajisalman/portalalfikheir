@@ -7,8 +7,10 @@
 (function (W, D) {
   'use strict';
   var A = W.AKP, e = MR.U.e, ik = A.ikon, UI = MR.UI;
+  /* Butir ber-izin boleh dibuka peran lain yang diberi izin itu oleh Direktur;
+     sisanya tetap khusus Direktur. Server tetap memeriksa izin tiap aksi. */
   var MENU = [
-    ['Ringkasan', [['ringkasan', 'Ringkasan sistem', 'grid'], ['persetujuan', 'Persetujuan', 'cekbulat']]],
+    ['Ringkasan', [['ringkasan', 'Ringkasan sistem', 'grid'], ['persetujuan', 'Persetujuan', 'cekbulat', 'serahterima.konfirmasi']]],
     ['Akses', [['pengguna', 'Pengguna & marketing', 'users'], ['peran', 'Peran & izin', 'shield']]],
     ['Data', [['database', 'Isi database', 'database'], ['master', 'Master data', 'list'], ['proyek', 'Proyek & unit', 'building'], ['impor', 'Impor data lama', 'upload']]],
     ['Aturan', [['aturan', 'Aturan bisnis', 'sliders'], ['tahap', 'Tahap & QC', 'hammer'], ['libur', 'Hari libur', 'calendar'], ['template', 'Template dokumen', 'stamp']]],
@@ -22,11 +24,17 @@
   MR.Router.daftar('panel', {
     kerangka: 'detail',
     render: function (ctx) {
-      if (!A.direktur()) throw API.Galat('Panel Kontrol hanya untuk Direktur (Superadmin).', 'FORBIDDEN');
-      var sub = ctx.arg[0] || 'ringkasan', def = SUB[sub] || SUB.ringkasan, ciut = MR.Pref.ambil('panel_ciut') === '1';
+      var menu = MENU.map(function (g) { return [g[0], g[1].filter(function (m) { return A.direktur() || (m[3] && A.boleh(m[3])); })]; })
+        .filter(function (g) { return g[1].length; });
+      if (!menu.length) throw API.Galat('Panel Kontrol hanya untuk Direktur (Superadmin).', 'FORBIDDEN');
+      var bolehSub = {}; menu.forEach(function (g) { g[1].forEach(function (m) { bolehSub[m[0]] = 1; }); });
+      var awal = menu[0][1][0][0];
+      var sub = ctx.arg[0] || awal;
+      if (!bolehSub[sub]) throw API.Galat('Halaman Panel ini hanya untuk Direktur (Superadmin).', 'FORBIDDEN');
+      var def = SUB[sub] || SUB[awal], ciut = MR.Pref.ambil('panel_ciut') === '1';
       var hit = (A.boot && A.boot._panelHit) || {};
       var sb = '<aside class="sb" aria-label="Menu Panel Kontrol"><div class="sb-kepala"><b>Panel Kontrol</b><button type="button" class="btn ikon hantu kecil sb-ciut-btn" data-ciut aria-label="Ciutkan menu">' + ik('kiri') + '</button></div>' +
-        MENU.map(function (g) { return '<div class="grup">' + e(g[0]) + '</div>' + g[1].map(function (m) { return '<a href="#/panel/' + m[0] + '" class="' + (m[0] === sub ? 'aktif' : '') + '" title="' + e(m[1]) + '">' + ik(m[2]) + '<span class="lbl-sb">' + e(m[1]) + '</span>' + (hit[m[0]] ? '<span class="lencana napas">' + hit[m[0]] + '</span>' : '') + '</a>'; }).join(''); }).join('') + '</aside>';
+        menu.map(function (g) { return '<div class="grup">' + e(g[0]) + '</div>' + g[1].map(function (m) { return '<a href="#/panel/' + m[0] + '" class="' + (m[0] === sub ? 'aktif' : '') + '" title="' + e(m[1]) + '">' + ik(m[2]) + '<span class="lbl-sb">' + e(m[1]) + '</span>' + (hit[m[0]] ? '<span class="lencana napas">' + hit[m[0]] + '</span>' : '') + '</a>'; }).join(''); }).join('') + '</aside>';
       return Promise.resolve(def.render(ctx)).then(function (isi) {
         if (ctx.basi()) return;
         ctx.el.innerHTML = '<div class="panel-tata' + (ciut ? ' ciut' : '') + '">' + sb + '<div class="tumpuk lega" style="min-width:0" id="panel-isi">' + isi + '</div></div>';
@@ -281,7 +289,7 @@
       return API.baca('dashboard.data', {}).then(function (d) {
         var pr = A.boot.proyek || [];
         return kepalaP('Proyek & unit', 'Tambah proyek perumahan, tahap, dan kavling secara massal. Kode unit otomatis: KODE-TAHAP-BLOK-NNN.', '<button type="button" class="btn" data-massal>' + ik('layers') + 'Tambah unit massal</button><button type="button" class="btn brand" data-baru>' + ik('plus') + 'Proyek baru</button>') +
-          '<div class="grid g2">' + pr.map(function (p) { var s = (d.proyek || []).filter(function (x) { return x.id === p.ID; })[0] || {}; return '<div class="kartu" style="overflow:hidden"><div class="baris" style="gap:0;align-items:stretch"><img src="' + e(A.urlBerkas(p.Foto)) + '" alt="" style="width:160px;object-fit:cover;flex:none"><div style="padding:16px 18px;min-width:0" class="tumbuh"><div class="baris rata"><span class="kode">' + e(p.Kode) + '</span>' + A.chip(p.Tipe, 'tint kecil') + '</div><h3 style="margin:8px 0 2px">' + e(p.Nama) + '</h3><div class="redup kecil">' + e(p.Lokasi) + ' · radius ' + (p.RadiusM || 300) + ' m</div><div class="kecil" style="margin-top:8px">' + (s.total || p.JumlahKavling || 0) + ' kavling · ' + (s.terjual || 0) + ' terjual · progres ' + (s.progres || 0) + '%</div><div class="baris" style="gap:6px;margin-top:10px"><button type="button" class="btn lembut mini" data-ubah="' + e(p.ID) + '">' + ik('edit', 'kecil') + 'Ubah</button><a class="btn hantu mini" href="#/kavling?p=' + e(p.ID) + '">' + ik('map', 'kecil') + 'Peta</a></div></div></div></div>'; }).join('') + '</div>' +
+          '<div class="grid g2">' + pr.map(function (p) { var s = (d.proyek || []).filter(function (x) { return x.id === p.ID; })[0] || {}; return '<div class="kartu" style="overflow:hidden"><div class="baris" style="gap:0;align-items:stretch"><img src="' + e(A.urlBerkas(s.foto)) + '" alt="" style="width:160px;object-fit:cover;flex:none"><div style="padding:16px 18px;min-width:0" class="tumbuh"><div class="baris rata"><span class="kode">' + e(p.Kode) + '</span>' + A.chip(p.Tipe, 'tint kecil') + '</div><h3 style="margin:8px 0 2px">' + e(p.Nama) + '</h3><div class="redup kecil">' + e(p.Lokasi) + ' · radius ' + (p.RadiusM || 300) + ' m</div><div class="kecil" style="margin-top:8px">' + (s.total || p.JumlahKavling || 0) + ' kavling · ' + (s.terjual || 0) + ' terjual · progres ' + (s.progres || 0) + '%</div><div class="baris bungkus" style="gap:6px;margin-top:10px"><button type="button" class="btn kecil" data-tambahunit="' + e(p.ID) + '">' + ik('plus') + 'Tambah unit</button><button type="button" class="btn lembut mini" data-ubah="' + e(p.ID) + '">' + ik('edit', 'kecil') + 'Ubah</button><a class="btn hantu mini" href="#/kavling?p=' + e(p.ID) + '">' + ik('map', 'kecil') + 'Peta</a></div></div></div></div>'; }).join('') + '</div>' +
           '<div class="kartu pad"><h3>Ubah satu unit</h3><p class="redup kecil" style="margin:4px 0 12px">Ubah harga, tipe, status khusus (tidak dijual / kapling / kantor / belum rilis), pengawas, atau target unit.</p><div class="baris bungkus" style="gap:8px"><input class="inp" id="kode-unit" placeholder="Kode unit, mis. AKP2-T3-A-012" style="max-width:320px"><button type="button" class="btn" data-unit>' + ik('edit') + 'Ubah unit</button></div></div>';
       });
     },
@@ -294,6 +302,25 @@
           { k: 'tahap', l: 'Tahap pertama (kode)', nilai: p ? '' : 'T1', lebar: 'l3', bantu: 'Untuk proyek baru' }, { k: 'rab', l: 'RAB total', tipe: 'rp', lebar: 'l3' }, { k: 'foto', l: 'Foto proyek', tipe: 'berkas', terima: 'image/*' }],
           aksi: function (v) { return API.tulis('panel.proyekSimpan', { id: p ? p.ID : '', kode: v.kode, nama: v.nama, lokasi: v.lokasi, tipe: v.tipe, lat: v.lat, lng: v.lng, radiusM: v.radiusM, tahap: v.tahap ? [{ kode: v.tahap, nama: 'Tahap ' + v.tahap.replace(/\D/g, '') }] : undefined, rab: v.rab, foto: v.foto }); } }).then(selesai);
       }
+      /* Tambah SATU unit pada satu proyek. Berbeda dari "Tambah unit massal"
+         yang membuat serentetan nomor sekaligus. */
+      function formUnitBaru(proyekId) {
+        var p = A.proyek(proyekId) || {}, th = (A.boot.tahap || []).filter(function (t) { return t.ProyekID === proyekId; });
+        A.mintaIsian({ judul: 'Tambah unit · ' + (p.Kode || ''), sub: p.Nama || '', ikon: 'home', lebar: true, ok: 'Tambah unit', bidang: [
+          { k: 'tahapId', l: 'Tahap', tipe: 'pilih', opsi: th.map(function (t) { return [t.ID, t.Nama]; }), nilai: th.length === 1 ? th[0].ID : '', ph: th.length ? 'Tanpa tahap' : 'Proyek ini belum punya tahap', lebar: 'l3' },
+          { k: 'blok', l: 'Blok', wajib: true, lebar: 'l2', ph: 'A' },
+          { k: 'nomor', l: 'Nomor', wajib: true, lebar: 'l2', ph: '1' },
+          { k: 'tipe', l: 'Tipe rumah', tipe: 'pilih', wajib: true, opsi: A.master('TIPE_RUMAH').map(function (t) { return [t.kode, t.nama]; }), lebar: 'l3' },
+          { k: 'segmen', l: 'Segmen', tipe: 'pilih', opsi: [['Subsidi', 'Subsidi'], ['Komersial', 'Komersial']], nilai: p.Tipe === 'Komersial' ? 'Komersial' : 'Subsidi', kosong: false, lebar: 'l2' },
+          { k: 'harga', l: 'Harga standar', tipe: 'rp', wajib: true, lebar: 'l3' },
+          { k: 'lt', l: 'Luas tanah (m²)', tipe: 'angka', lebar: 'l2' },
+          { k: 'lb', l: 'Luas bangunan (m²)', tipe: 'angka', lebar: 'l2' },
+          { k: 'hook', l: 'Hook / sudut', tipe: 'saklar', lebar: 'l2' },
+          { k: 'target', l: 'Target selesai', tipe: 'tgl', lebar: 'l3' },
+          { k: 'foto', l: 'Foto rumah (opsional)', tipe: 'berkas', terima: 'image/*', bantu: 'Kalau dikosongkan, unit memakai foto proyek.' }],
+          aksi: function (v) { return API.tulis('panel.unitSimpan', Object.assign({ proyekId: proyekId }, v)); } }).then(selesai);
+      }
+      ctx.on('click', '[data-tambahunit]', function (b) { formUnitBaru(b.dataset.tambahunit); });
       ctx.on('click', '[data-baru]', function () { form(null); });
       ctx.on('click', '[data-ubah]', function (b) { form(A.proyek(b.dataset.ubah)); });
       ctx.on('click', '[data-massal]', function () {

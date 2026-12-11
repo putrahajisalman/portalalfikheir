@@ -7,7 +7,9 @@
   var LABEL_B = { BELUM: 'Belum dibangun', SEDANG: 'Sedang dibangun', PROGRES_100: 'Progres 100%', LOLOS_QC: 'Lolos QC', SIAP_ST: 'Siap serah terima', SELESAI_HISTORIS: 'Selesai (historis)' };
   function chipBangun(b) { return A.chip(LABEL_B[b] || b || '–', { SEDANG: 'tint', PROGRES_100: 'info', LOLOS_QC: 'ok', SIAP_ST: 'ok', SELESAI_HISTORIS: 'garis', BELUM: 'garis' }[b] + ' kecil', true); }
   function chipTahap(s) { return A.chip({ TERVERIFIKASI: 'Terverifikasi', MENUNGGU: 'Menunggu verifikasi', DITOLAK: 'Ditolak', BELUM: 'Belum' }[s] || s, { TERVERIFIKASI: 'ok', MENUNGGU: 'warn napas', DITOLAK: 'bahaya', BELUM: 'garis' }[s] + ' kecil', true); }
-  function urlFoto(f) { return f.demo ? f.demo : 'assets/demo/kosong.svg'; }
+  function urlFoto(f) { return f.demo ? f.demo : A.FOTO_KOSONG; }
+  /* foto asli tidak punya alamat langsung — diambil dari backend saat terlihat */
+  function tandaMuat(f) { return A.tandaFoto(f, 'foto'); }
 
   /* =================== DAFTAR UNIT =================== */
   MR.Router.daftar('pembangunan', {
@@ -17,7 +19,7 @@
       var st = ctx.st; if (st.awal !== ctx.q.f) { st.awal = ctx.q.f; st.f = ctx.q.f || ''; st.hal = 1; } st.cari = st.cari || ''; st.proyek = st.proyek || '';
       return API.baca('bangun.daftar', {}).then(function (d) {
         if (ctx.basi()) return;
-        var r = d.ringkas || {}, dir = A.direktur(), pengawas = A.peran() === 'PENGAWAS';
+        var r = d.ringkas || {}, dir = A.setara('bangun.verifikasi'), pengawas = A.peran() === 'PENGAWAS';
         var h = A.kepala({ judul: 'Pembangunan', sub: 'Progres resmi hanya dari tahap yang diverifikasi Direktur berdasarkan foto kamera langsung ber-GPS' + (d.lingkup ? ' · lokasi tugas Anda' : ''),
           aksi: (A.boleh('bangun.laporanHarian') ? '<a class="btn" href="#/laporan-harian">' + ik('clipboard') + 'Laporan harian</a>' : '') + (dir ? '<a class="btn brand" href="#/verifikasi-progres">' + ik('camera') + 'Antrean verifikasi' + (r.menunggu ? ' <span class="lencana" style="background:#fff;color:var(--brand-red)">' + r.menunggu + '</span>' : '') + '</a>' : '') });
         h += '<div class="grid g5 kpi-2" style="margin-bottom:18px">' + [['SEDANG', 'Sedang dibangun', r.sedang, 'hammer'], ['MENUNGGU', 'Menunggu verifikasi', r.menunggu, 'camera'], ['100', 'Progres 100%', r.seratus, 'home'], ['SIAP', 'Siap serah terima', r.siap, 'key'], ['TERLAMBAT', 'Terlambat', r.terlambat, 'timer']].map(function (k, i) {
@@ -60,7 +62,7 @@
   function renderUnit(ctx, kode) {
     return API.baca('bangun.unit', { kode: kode }).then(function (d) {
       if (ctx.basi()) return;
-      var u = d.unit, dir = A.direktur(), k = d.konsumen;
+      var u = d.unit, dir = A.setara('bangun.verifikasi'), k = d.konsumen;
       var h = A.kepala({ remah: [['Pembangunan', 'pembangunan'], [u.kode]], judul: 'Unit ' + u.kode, chip: ' ' + chipBangun(u.bangun), sub: e(u.proyek) + ' · Tipe ' + e(u.tipe) + ' · Pengawas ' + e(u.pengawas || '–') + (u.versi !== u.versiTerkini ? ' · <span class="chip garis kecil">Templat tahap v' + u.versi + '</span>' : ''),
         aksi: (u.progres >= 100 ? '<a class="btn brand" href="#/qc/' + e(u.kode) + '">' + ik('clipboard') + 'Quality Control</a>' : '') + (dir ? '<button type="button" class="btn" data-a="atur">' + ik('settings') + 'Atur unit</button>' : '') });
       h += '<div class="grid g-sisi"><aside class="tumpuk lega lekat"><div class="kartu" style="overflow:hidden"><img src="' + e(A.urlBerkas(u.foto)) + '" alt="" style="width:100%;aspect-ratio:16/10;object-fit:cover"><div style="padding:18px">' +
@@ -76,13 +78,13 @@
           return '<div class="butir ' + (t.status === 'TERVERIFIKASI' ? 'hijau' : t.status === 'MENUNGGU' ? 'oranye' : t.status === 'DITOLAK' ? 'merah' : '') + ' stag" style="--i:' + i + '"><div class="blok-sub"><div class="baris rata atas bungkus" style="gap:8px"><div class="tumpuk" style="gap:2px"><b>' + t.urut + '. ' + e(t.nama) + ' <span class="redup mini">' + t.bobot + '%</span></b>' + (lingkup ? '<span class="redup mini">' + e(lingkup.lingkup) + '</span>' : '') + '</div>' + chipTahap(t.status) + '</div>' +
             (t.pengaju ? '<div class="redup kecil" style="margin-top:6px">Diajukan ' + e(t.pengaju) + ' · ' + A.waktu(t.tglAjukan) + (t.verifikator ? ' · ' + (t.status === 'DITOLAK' ? 'ditolak' : 'diverifikasi') + ' ' + e(t.verifikator) + ' ' + A.waktu(t.tglVerifikasi) : '') + '</div>' : '') +
             (t.alasanTolak ? '<div class="kecil" style="margin-top:6px;color:var(--bahaya-teks)">' + ik('xbulat', 'kecil') + ' ' + e(t.alasanTolak) + '</div>' : '') + (t.catatan ? '<div class="kecil" style="margin-top:6px">' + e(t.catatan) + '</div>' : '') +
-            (t.foto && t.foto.length ? '<div class="galeri" style="margin-top:10px;grid-template-columns:repeat(auto-fill,minmax(120px,1fr))">' + t.foto.map(function (f) { return '<button type="button" class="foto-kartu" style="border:0;padding:0;cursor:zoom-in" data-a="foto" data-id="' + e(f.id) + '"><img src="' + e(urlFoto(f)) + '" alt="Foto tahap ' + t.urut + '" loading="lazy">' + (f.luar ? '<span class="lbl-luar chip bahaya kecil">Luar radius</span>' : '') + '<span class="wm">' + A.waktu(f.waktu) + '</span></button>'; }).join('') + '</div>' : '') +
+            (t.foto && t.foto.length ? '<div class="galeri" style="margin-top:10px;grid-template-columns:repeat(auto-fill,minmax(120px,1fr))">' + t.foto.map(function (f) { return '<button type="button" class="foto-kartu" style="border:0;padding:0;cursor:zoom-in" data-a="foto" data-id="' + e(f.id) + '"' + tandaMuat(f) + '><img src="' + e(urlFoto(f)) + '" alt="Foto tahap ' + t.urut + '" loading="lazy">' + (f.luar ? '<span class="lbl-luar chip bahaya kecil">Luar radius</span>' : '') + '<span class="wm">' + A.waktu(f.waktu) + '</span></button>'; }).join('') + '</div>' : '') +
             '<div class="baris bungkus" style="gap:6px;margin-top:10px">' + (bisaAjukan ? '<a class="btn brand kecil" href="#/kamera/' + e(u.kode) + '/' + t.urut + '">' + ik('camera', 'kecil') + (t.status === 'DITOLAK' ? 'Foto ulang & ajukan' : 'Ambil foto & ajukan') + '</a>' : '') +
             (dir && t.status === 'MENUNGGU' ? '<button type="button" class="btn brand kecil" data-a="verif" data-id="' + e(t.id) + '">' + ik('cekbulat', 'kecil') + 'Verifikasi</button>' : '') +
             (dir && t.status === 'TERVERIFIKASI' ? '<button type="button" class="btn hantu kecil" data-a="buka" data-id="' + e(t.id) + '">' + ik('unlock', 'kecil') + 'Buka kembali</button>' : '') +
             (!dir && t.status === 'TERVERIFIKASI' && A.boleh('koreksi.ajukan') ? '<button type="button" class="btn hantu kecil" data-a="koreksi" data-id="' + e(t.id) + '">' + ik('edit', 'kecil') + 'Ajukan koreksi</button>' : '') + '</div></div></div>';
         }).join('') + '</div></div></div>';
-      ctx.el.innerHTML = h;
+      ctx.el.innerHTML = h; A.fotoMalas(ctx.el);
       ctx.aksi({
         foto: function (b) { A.lihatBerkas({ id: b.dataset.id, sumber: 'foto', judul: 'Foto progres ' + u.kode }); },
         verif: function () { location.hash = '#/verifikasi-progres?unit=' + u.kode; },
@@ -188,11 +190,11 @@
             '<span class="redup kecil">' + e(p.proyek) + ' · Tipe ' + e(p.tipe) + ' · diajukan ' + e(p.pengaju) + ' ' + A.relatif(p.tglAjukan) + (p.konsumen ? ' · konsumen ' + e(p.konsumen) + ' (' + e(p.statusKonsumen) + (p.bank ? ', ' + e(p.bank) : '') + ')' : '') + '</span></div>' +
             '<div class="baris" style="gap:6px">' + (p.overdue && st.tab === 'menunggu' ? A.chip(p.jam + ' jam menunggu', 'bahaya napas', true) : A.chip(p.jam + ' jam', 'garis')) + A.chip('Progres kini ' + p.progres + '%', 'tint') + '</div></div>' +
             (p.catatan ? '<div class="blok-sub kecil" style="margin-bottom:12px">' + e(p.catatan) + '</div>' : '') + (p.alasanTolak ? '<div class="blok-sub kecil" style="margin-bottom:12px;background:var(--bahaya-bg);color:var(--bahaya-teks)">Ditolak ' + e(p.verifikator) + ': ' + e(p.alasanTolak) + '</div>' : '') +
-            '<div class="grid g-3-2" style="gap:14px"><div class="galeri">' + p.foto.map(function (f) { return '<button type="button" class="foto-kartu" style="border:0;padding:0;cursor:zoom-in" data-foto="' + e(f.id) + '"><img src="' + e(urlFoto(f)) + '" alt="Foto ' + e(p.unit) + '" loading="lazy">' + (f.luar ? '<span class="lbl-luar chip bahaya kecil">' + ik('alert', 'kecil') + 'Luar radius ' + f.jarak + ' m</span>' : '') + '<span class="wm"><b>' + e(p.unit) + ' T' + p.urut + '</b><br>' + A.waktu(f.waktu) + '<br>' + Number(f.lat).toFixed(5) + ', ' + Number(f.lng).toFixed(5) + ' · ' + f.jarak + ' m<br>#' + e(String(f.hash).slice(0, 12)) + '</span></button>'; }).join('') + '</div>' +
+            '<div class="grid g-3-2" style="gap:14px"><div class="galeri">' + p.foto.map(function (f) { return '<button type="button" class="foto-kartu" style="border:0;padding:0;cursor:zoom-in" data-foto="' + e(f.id) + '"' + tandaMuat(f) + '><img src="' + e(urlFoto(f)) + '" alt="Foto ' + e(p.unit) + '" loading="lazy">' + (f.luar ? '<span class="lbl-luar chip bahaya kecil">' + ik('alert', 'kecil') + 'Luar radius ' + f.jarak + ' m</span>' : '') + '<span class="wm"><b>' + e(p.unit) + ' T' + p.urut + '</b><br>' + A.waktu(f.waktu) + '<br>' + Number(f.lat).toFixed(5) + ', ' + Number(f.lng).toFixed(5) + ' · ' + f.jarak + ' m<br>#' + e(String(f.hash).slice(0, 12)) + '</span></button>'; }).join('') + '</div>' +
             '<div class="tumpuk" style="gap:10px"><div class="geofence">' + peta(p) + '</div><div class="redup mini">' + ik('gps', 'kecil') + ' Titik proyek & radius ' + (p.titik ? p.titik.radius : 300) + ' m · ' + p.foto.filter(function (f) { return f.luar; }).length + ' foto di luar radius</div>' +
             (st.tab === 'menunggu' ? '<div class="baris" style="gap:8px;margin-top:auto"><button type="button" class="btn bahaya tumbuh" data-a="tolak" data-id="' + e(p.id) + '">' + ik('x') + 'Tolak</button><button type="button" class="btn brand tumbuh" data-a="setuju" data-id="' + e(p.id) + '" data-ket="' + e(p.unit + ' · ' + p.nama) + '">' + ik('cek') + 'Verifikasi</button></div>' : '') + '</div></div></article>';
         }).join('') + '</div>';
-        ctx.el.innerHTML = h;
+        ctx.el.innerHTML = h; A.fotoMalas(ctx.el);
         ctx.el.addEventListener('segmen', function (ev) { if (ev.detail.nama === 'tab') { st.tab = ev.detail.nilai; MR.Router.tampilkan({ diam: true }); } });
         ctx.on('click', '[data-foto]', function (b) { A.lihatBerkas({ id: b.dataset.foto, sumber: 'foto', judul: 'Foto progres' }); });
         ctx.aksi({
@@ -228,7 +230,7 @@
             '<div class="tambahan" style="width:100%;' + (b.hasil === 'PERBAIKAN' ? '' : 'display:none') + '"><div class="form" style="margin-top:10px">' + A.fld({ k: 'catatan' + b.urut, l: 'Catatan perbaikan', nilai: b.catatan, lebar: 'l3' }) + A.fld({ k: 'foto' + b.urut, l: 'Foto temuan', tipe: 'berkas', lebar: 'l3', kamera: true, ph: b.fotoId ? 'Foto sudah ada — unggah untuk mengganti' : '' }) + '</div></div></div>';
         }).join('') + '</div>' + (d.bolehPeriksa && d.siap100 ? '<div class="baris" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn brand" data-a="simpan">' + ik('cek') + 'Simpan hasil QC</button></div>' : '') + '</div>' +
           '<div class="tumpuk lega"><div class="kartu pad"><h3>Status serah terima</h3><p class="redup kecil" style="margin:6px 0 14px">Unit berstatus <b>Siap Serah Terima</b> setelah semua butir lolos dan dikonfirmasi Direktur dengan PIN.</p>' +
-          (u.bangun === 'SIAP_ST' ? A.chip('Siap serah terima', 'ok', true) : lolosSemua && A.direktur() ? '<button type="button" class="btn brand penuh" data-a="siap">' + ik('key') + 'Tetapkan siap serah terima</button>' : A.chip(lolosSemua ? 'Menunggu Direktur' : 'Belum lolos semua butir', 'garis', true)) + '</div>' +
+          (u.bangun === 'SIAP_ST' ? A.chip('Siap serah terima', 'ok', true) : lolosSemua && A.setara('qc.putuskan') ? '<button type="button" class="btn brand penuh" data-a="siap">' + ik('key') + 'Tetapkan siap serah terima</button>' : A.chip(lolosSemua ? 'Menunggu Direktur' : 'Belum lolos semua butir', 'garis', true)) + '</div>' +
           '<div class="kartu pad-s"><div class="label-atas">Pengaju progres unit ini</div><div class="kecil" style="margin-top:6px">' + e((d.pengajuProgres || []).join(', ') || '–') + '</div></div></div></div>';
         ctx.el.innerHTML = h;
         ctx.el.addEventListener('segmen', function (ev) { var no = Number(String(ev.detail.nama).replace('qc', '')); if (!no) return; isian[no].hasil = ev.detail.nilai; var bx = ctx.el.querySelector('[data-urut="' + no + '"] .tambahan'); bx.style.display = ev.detail.nilai === 'PERBAIKAN' ? '' : 'none'; });
