@@ -1,4 +1,4 @@
-# Panduan Instalasi — Alfi Kheir Property v1.3.2
+# Panduan Instalasi — Alfi Kheir Property v1.3.3
 
 Aplikasi terdiri dari dua bagian yang dipasang terpisah:
 
@@ -392,3 +392,15 @@ Sejak v1.3.2 semua penulisan lewat satu pintu: data dibaca ulang setelah kunci d
 | Isi baris berubah setelah dicatat | Ada yang mengedit sheet Audit_Log langsung di spreadsheet. |
 | NOMOR GANDA | Dua data tersimpan bersamaan dan mendapat nomor yang sama di versi lama. Perlu ditinjau sebelum diperbaiki; jangan diubah manual di spreadsheet. |
 | Nomor loncat | Sering kali wajar, misalnya penyimpanan yang dibatalkan. |
+
+## 17. Baru di v1.3.3 — hapus unit
+
+Di **Panel Kontrol → Proyek & unit → Blok**, tiap blok kini punya tombol **Hapus unit**. Tombol itu membuka daftar unit bercentang: pilih satu, beberapa, atau semua yang belum terpakai, lalu isi alasan dan PIN Direktur.
+
+- Unit yang sudah terpakai (konsumen, progres, foto, QC, laporan harian, transaksi keuangan, permintaan material) tidak bisa dicentang, dan alasannya tertulis di bawah kodenya.
+- Di blok campuran, unit yang belum terpakai tetap bisa dihapus walaupun bloknya sendiri terkunci.
+- Penghapusan **permanen** dan tercatat di audit log sebagai `UNIT_HAPUS` lengkap dengan nomor unitnya.
+- Nomor yang dihapus bisa dibuat ulang lewat **Tambah unit** atau **Tambah unit massal**.
+- Kalau semua unit sebuah blok dihapus, bloknya ikut hilang dari daftar.
+
+**Memperbarui dari v1.3.2:** tempel ulang `Kode.gs` dan `Panel.gs` → **Deploy → Manage deployments → ✏ Edit → Versi baru** → unggah frontend baru → Ctrl+Shift+R. Dari v1.3.0 atau v1.3.1, tempel juga `Setup.gs` dan `Notifikasi.gs`, lalu ikuti bagian 16b.

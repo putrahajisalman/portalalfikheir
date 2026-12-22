@@ -354,16 +354,17 @@
           var daftar = d.blok || [], pr = d.proyek || {};
           var baris = daftar.map(function (b, i) {
             var bersih = !b.terpakai, rentang = b.min !== null ? ' · nomor ' + b.min + (b.max !== b.min ? '–' + b.max : '') : '';
-            return '<div class="baris rata bungkus" style="gap:10px;padding:12px 0;border-top:1px solid var(--garis)"><div class="tumbuh" style="min-width:200px"><b>Blok ' + e(b.blok) + '</b>' + (b.tahap ? ' <span class="redup kecil">· ' + e(b.tahap) + '</span>' : '') +
+            return '<div class="baris rata bungkus" style="gap:10px;padding:12px 0;border-top:1px solid var(--border-subtle)"><div class="tumbuh" style="min-width:200px"><b>Blok ' + e(b.blok) + '</b>' + (b.tahap ? ' <span class="redup kecil">· ' + e(b.tahap) + '</span>' : '') +
               '<div class="redup kecil">' + b.jumlah + ' unit' + rentang + '</div>' +
-              (bersih ? A.chip('Belum terpakai — bisa diubah', 'ok kecil', true) : '<div class="kecil" style="margin-top:4px;color:var(--warn-teks)">' + b.terpakai + ' unit terpakai (' + e(b.alasan.join(', ')) + ') — tidak bisa diubah atau dihapus</div>') + '</div>' +
-              '<div class="baris" style="gap:6px"><button type="button" class="btn lembut mini" data-blok-ubah="' + i + '"' + (bersih ? '' : ' disabled') + '>' + ik('edit', 'kecil') + 'Ganti nama</button><button type="button" class="btn bahaya mini" data-blok-hapus="' + i + '"' + (bersih ? '' : ' disabled') + '>' + ik('trash', 'kecil') + 'Hapus</button></div></div>';
+              (bersih ? A.chip('Belum terpakai — bisa diubah', 'ok kecil', true) : '<div class="kecil" style="margin-top:4px;color:var(--warn-teks)">' + b.terpakai + ' unit terpakai (' + e(b.alasan.join(', ')) + ') — blok ini terkunci' + (b.terpakai < b.jumlah ? ', tetapi ' + (b.jumlah - b.terpakai) + ' unit lain masih bisa dihapus lewat Hapus unit' : '') + '</div>') + '</div>' +
+              '<div class="baris bungkus" style="gap:6px"><button type="button" class="btn lembut mini" data-blok-ubah="' + i + '"' + (bersih ? '' : ' disabled') + '>' + ik('edit', 'kecil') + 'Ganti nama</button><button type="button" class="btn lembut mini" data-blok-unit="' + i + '"' + (b.terpakai < b.jumlah ? '' : ' disabled') + '>' + ik('trash', 'kecil') + 'Hapus unit</button><button type="button" class="btn bahaya mini" data-blok-hapus="' + i + '"' + (bersih ? '' : ' disabled') + '>' + ik('trash', 'kecil') + 'Hapus blok</button></div></div>';
           }).join('');
           var m = UI.modal({ judul: 'Kelola blok · ' + (pr.kode || ''), sub: pr.nama || '', ikon: 'layers', ikonKelas: 'tint', lebar: true,
-            isi: '<div class="blok-sub kecil" style="margin-bottom:6px">Ganti nama atau hapus blok yang keliru dibuat. Hanya blok yang semua unitnya belum terpakai (belum ada konsumen, progres, foto, QC, laporan, transaksi keuangan, atau permintaan material) yang bisa diubah.</div>' +
+            isi: '<div class="blok-sub kecil" style="margin-bottom:6px">Ganti nama blok, hapus beberapa unitnya, atau hapus seluruh blok. Unit yang sudah terpakai (punya konsumen, progres, foto, QC, laporan, transaksi keuangan, atau permintaan material) tidak bisa dihapus.</div>' +
               (baris || UI.kosong('Belum ada unit', 'Tambah unit lewat tombol Tambah unit atau Tambah unit massal.')),
             kaki: '<button type="button" class="btn" data-tutup>Tutup</button>' });
           m.isi.addEventListener('click', function (ev) {
+            var tu = ev.target.closest('[data-blok-unit]'); if (tu && !tu.disabled) { m.tutup(); pilihUnit(pr, daftar[Number(tu.dataset.blokUnit)]); return; }
             var t = ev.target.closest('[data-blok-ubah],[data-blok-hapus]'); if (!t || t.disabled) return;
             var b = daftar[Number(t.dataset.blokUbah !== undefined ? t.dataset.blokUbah : t.dataset.blokHapus)], dasar = { proyekId: pr.id, tahapId: b.tahapId, blok: b.blok };
             m.tutup();
@@ -389,6 +390,41 @@
               });
             }
           });
+        }, UI.galat);
+      }
+      /* Pilih satu atau beberapa unit dalam satu blok untuk dihapus */
+      function pilihUnit(pr, b) {
+        var dasar = { proyekId: pr.id, tahapId: b.tahapId, blok: b.blok };
+        API.baca('panel.unitDaftar', dasar, { segar: true }).then(function (d) {
+          var unit = d.unit || [], bebas = unit.filter(function (u) { return !u.alasan.length; });
+          var m = UI.modal({ judul: 'Hapus unit · Blok ' + b.blok, sub: pr.nama, ikon: 'trash', ikonKelas: 'tint', lebar: true,
+            isi: '<div class="blok-sub kecil" style="margin-bottom:12px">Centang unit yang mau dihapus. Unit yang sudah terpakai tidak bisa dicentang.</div>' +
+              '<label class="cek" style="margin-bottom:10px"><input type="checkbox" data-semua> <b>Pilih semua yang belum terpakai (' + bebas.length + ')</b></label>' +
+              '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:0 16px">' + unit.map(function (u) {
+                return '<label class="cek" style="padding:9px 0;border-top:1px solid var(--border-subtle);align-items:flex-start' + (u.alasan.length ? ';opacity:.6' : '') + '"><input type="checkbox" style="flex:none" data-u="' + e(u.kode) + '"' + (u.alasan.length ? ' disabled' : '') + '><span><b>' + e(u.kode) + '</b><span class="redup kecil" style="display:block">' + (u.alasan.length ? 'Terpakai: ' + e(u.alasan.join(', ')) : 'No. ' + e(u.nomor) + ' · tipe ' + e(u.tipe)) + '</span></span></label>';
+              }).join('') + '</div>',
+            kaki: '<button type="button" class="btn" data-balik>Kembali</button><button type="button" class="btn bahaya" data-hapus disabled>Pilih unit dulu</button>' });
+          var semua = m.$('[data-semua]'), tb = m.$('[data-hapus]');
+          function kotak() { return [].slice.call(m.isi.querySelectorAll('[data-u]:not(:disabled)')); }
+          function terpilih() { return kotak().filter(function (x) { return x.checked; }).map(function (x) { return x.dataset.u; }); }
+          m.isi.addEventListener('change', function (ev) {
+            if (ev.target === semua) kotak().forEach(function (x) { x.checked = semua.checked; });
+            var n = terpilih().length; semua.checked = n > 0 && n === bebas.length; semua.indeterminate = n > 0 && n < bebas.length;
+            tb.disabled = !n; tb.textContent = n ? 'Hapus ' + n + ' unit' : 'Pilih unit dulu';
+          });
+          m.$('[data-balik]').onclick = function () { m.tutup(); kelolaBlok(pr.id); };
+          tb.onclick = function () {
+            var kode = terpilih(); if (!kode.length) return; m.tutup();
+            var sebut = kode.slice(0, 6).join(', ') + (kode.length > 6 ? ', dan ' + (kode.length - 6) + ' lainnya' : '');
+            A.mintaIsian({ judul: 'Hapus ' + kode.length + ' unit', sub: 'Blok ' + b.blok + ' · ' + pr.nama, bahaya: true, ikon: 'trash', ok: 'Lanjut',
+              info: sebut + ' dihapus permanen dan tidak bisa dibatalkan. Penghapusan tercatat di audit log.' + (kode.length === unit.length ? ' Semua unit blok ini dipilih, jadi Blok ' + b.blok + ' ikut hilang.' : ''),
+              bidang: [{ k: 'alasan', l: 'Alasan penghapusan', tipe: 'area', wajib: true, ph: 'mis. nomor unit kelebihan' }]
+            }).then(function (v) {
+              if (!v) return;
+              A.mintaPin({ judul: 'Konfirmasi hapus unit', ringkas: 'Hapus ' + kode.length + ' unit di Blok ' + e(b.blok) + ' · ' + e(pr.nama || ''),
+                aksi: function (pin) { return API.tulis('panel.unitHapus', Object.assign({ kode: kode, alasan: v.alasan, pinKonfirmasi: pin }, dasar)); } }).then(selesai);
+            });
+          };
         }, UI.galat);
       }
       ctx.on('click', '[data-blok]', function (b) { kelolaBlok(b.dataset.blok); });

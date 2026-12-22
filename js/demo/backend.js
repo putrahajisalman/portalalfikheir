@@ -1,4 +1,4 @@
-/* Alfi Kheir Property — backend Mode Demo v1.3.2 (DIBANGUN OTOMATIS oleh tools/build-demo.js dari backend/*.gs — jangan diedit manual) */
+/* Alfi Kheir Property — backend Mode Demo v1.3.3 (DIBANGUN OTOMATIS oleh tools/build-demo.js dari backend/*.gs — jangan diedit manual) */
 window.AKP_BACKEND = function (G) {
 "use strict";
 var SpreadsheetApp = G.SpreadsheetApp; var DriveApp = G.DriveApp; var DocumentApp = G.DocumentApp; var CacheService = G.CacheService; var PropertiesService = G.PropertiesService; var LockService = G.LockService; var Utilities = G.Utilities; var ContentService = G.ContentService; var MailApp = G.MailApp; var UrlFetchApp = G.UrlFetchApp; var ScriptApp = G.ScriptApp; var Session = G.Session; var Logger = G.Logger; var console = G.console; var HtmlService = G.HtmlService;
@@ -376,7 +376,7 @@ var XlsxLib = (function () {
  * Frontend: GitHub Pages (fetch POST text/plain). Tidak memakai HtmlService.
  * Semua rahasia di Script Properties. Tidak ada ID/token di kode ini.
  * ===================================================================== */
-var APP_VERSION = '1.3.2';
+var APP_VERSION = '1.3.3';
 var SCHEMA_VERSION = 1;
 var TZ = 'Asia/Jakarta';
 
@@ -1193,6 +1193,8 @@ function rute_() {
     'panel.blokDaftar': { fn: apiPanelBlokDaftar_, direktur: true },
     'panel.blokUbah': { fn: apiPanelBlokUbah_, tulis: true, direktur: true, pin: true },
     'panel.blokHapus': { fn: apiPanelBlokHapus_, tulis: true, direktur: true, pin: true },
+    'panel.unitDaftar': { fn: apiPanelUnitDaftar_, direktur: true },
+    'panel.unitHapus': { fn: apiPanelUnitHapus_, tulis: true, direktur: true, pin: true },
     'panel.pengaturan': { fn: apiPanelPengaturan_, direktur: true },
     'panel.pengaturanSimpan': { fn: apiPanelPengaturanSimpan_, tulis: true, direktur: true },
     'panel.asetUnggah': { fn: apiPanelAsetUnggah_, tulis: true, direktur: true },
@@ -3731,7 +3733,8 @@ function apiPanelUnitMassal_(ctx, d) {
 /* ---------------- KELOLA BLOK: ganti nama / hapus ----------------
  * Blok = unit aktif dengan ProyekID + TahapID + Blok yang sama.
  * Kode unit (KODE-TAHAP-BLOK-NNN) dirujuk tabel lain, jadi hanya blok yang
- * SEMUA unitnya belum terpakai yang boleh diganti nama atau dihapus. */
+ * SEMUA unitnya belum terpakai yang boleh diganti nama atau dihapus sekaligus.
+ * Di blok campuran, unit yang belum terpakai tetap bisa dihapus satu per satu. */
 var RUJUKAN_UNIT = [['Transaksi_Unit', 'transaksi konsumen'], ['Progres_Fisik', 'progres pembangunan'], ['Foto_Progres', 'foto progres'], ['QC_Unit', 'QC'],
   ['Laporan_Harian', 'laporan harian'], ['Transaksi_Keuangan', 'transaksi keuangan'], ['Permintaan_Material', 'permintaan material']];
 function pemakaianUnit_(units) {
@@ -3749,12 +3752,12 @@ function ringkasPakai_(pakai) {
   var kode = Object.keys(pakai);
   return kode.length + ' unit sudah terpakai, mis. ' + kode.slice(0, 3).map(function (k) { return k + ' (' + pakai[k].join(', ') + ')'; }).join('; ') + (kode.length > 3 ? '; …' : '') + '.';
 }
-function blokProyek_(d) {
+function blokProyek_(d, tanpaAlasan) {
   var p = DB.get('Proyek', d.proyekId); if (!p) throw galat_('Proyek tidak ditemukan.', 'NOT_FOUND');
   var blok = str_(d.blok).toUpperCase(), tahap = str_(d.tahapId);
   var units = DB.aktif('Unit').filter(function (u) { return u.ProyekID === p.ID && (u.TahapID || '') === tahap && u.Blok === blok; });
   if (!units.length) throw galat_('Blok ' + blok + ' tidak ditemukan di proyek ini. Muat ulang halaman.', 'NOT_FOUND');
-  if (!str_(d.alasan)) throw galat_('Alasan wajib.', 'VALIDATION', { alasan: 'Alasan wajib.' });
+  if (!tanpaAlasan && !str_(d.alasan)) throw galat_('Alasan wajib.', 'VALIDATION', { alasan: 'Alasan wajib.' });
   return { p: p, blok: blok, tahap: tahap, units: units };
 }
 function apiPanelBlokDaftar_(ctx, d) {
@@ -3797,6 +3800,26 @@ function apiPanelBlokHapus_(ctx, d) {
   DB.hapus('Unit', kode);
   audit_(ctx, 'BLOK_HAPUS', 'Unit', b.p.Kode + ' ' + b.blok, { blok: b.blok, tahapId: b.tahap, jumlah: kode.length, tipe: u0.Tipe, segmen: u0.Segmen, harga: u0.HargaStandar, kode: kode }, null, d.alasan);
   return ok_({ jumlah: kode.length }, 'Blok ' + b.blok + ' dihapus (' + kode.length + ' unit).');
+}
+/* Daftar unit satu blok, untuk memilih mana yang dihapus */
+function apiPanelUnitDaftar_(ctx, d) {
+  var b = blokProyek_(d, true), pakai = pemakaianUnit_(b.units);
+  return ok_({ unit: b.units.map(function (u) { return { kode: u.Kode, nomor: u.Nomor, tipe: u.Tipe, alasan: pakai[u.Kode] || [] }; }).sort(function (x, y) { return String(x.nomor).localeCompare(String(y.nomor), undefined, { numeric: true }); }) });
+}
+/* Hapus satu atau beberapa unit dalam satu blok. Satu saja terpakai → semua ditolak, supaya hasilnya tidak setengah jalan. */
+function apiPanelUnitHapus_(ctx, d) {
+  var b = blokProyek_(d), minta = {}, n = 0;
+  (Array.isArray(d.kode) ? d.kode : []).forEach(function (k) { k = str_(k).toUpperCase(); if (k && !minta[k]) { minta[k] = 1; n++; } });
+  if (!n) throw galat_('Pilih minimal satu unit.', 'VALIDATION');
+  var units = b.units.filter(function (u) { return minta[u.Kode]; });
+  if (units.length !== n) throw galat_((n - units.length) + ' unit yang dipilih tidak ada di Blok ' + b.blok + '. Muat ulang halaman.', 'NOT_FOUND');
+  var pakai = pemakaianUnit_(units);
+  if (Object.keys(pakai).length) throw galat_('Tidak ada unit yang dihapus: ' + ringkasPakai_(pakai) + ' Unit yang sudah terpakai tidak boleh dihapus agar riwayatnya tetap utuh. Bila tidak dipakai lagi, tandai "Tidak dijual" lewat Ubah satu unit.', 'VALIDATION');
+  function unik(k) { return units.map(function (u) { return u[k]; }).filter(function (v, i, a) { return a.indexOf(v) === i; }); }
+  DB.hapus('Unit', units.map(function (u) { return u.Kode; }));
+  audit_(ctx, 'UNIT_HAPUS', 'Unit', n === 1 ? units[0].Kode : b.p.Kode + ' ' + b.blok, { blok: b.blok, tahapId: b.tahap, jumlah: n, nomor: units.map(function (u) { return u.Nomor; }), tipe: unik('Tipe'), harga: unik('HargaStandar') }, null, d.alasan);
+  var sisa = b.units.length - n;
+  return ok_({ jumlah: n, sisa: sisa }, (n === 1 ? 'Unit ' + units[0].Kode : n + ' unit di Blok ' + b.blok) + ' dihapus. ' + (sisa ? 'Blok ' + b.blok + ' tersisa ' + sisa + ' unit.' : 'Blok ' + b.blok + ' kini kosong dan hilang dari daftar.'));
 }
 
 /* ---------------- PENGATURAN, IDENTITAS, TAMPILAN ---------------- */
@@ -5863,4 +5886,4 @@ function rantaiSetujuDemo_(n) { return n > 10000000 ? 1 : 1; }
 
 ;return { versi: APP_VERSION, jalankan_: jalankan_, setupAppEnvironment: setupAppEnvironment, prosesAntrianNotif: prosesAntrianNotif, tugasHarian: tugasHarian, identitas_: identitas_, perbaikiRantaiAudit: perbaikiRantaiAudit, diagnosaData: diagnosaData, mulaiDataProduksi: mulaiDataProduksi };
 };
-window.AKP_BACKEND.versiData = "1.3.2-ad11e6a217";
+window.AKP_BACKEND.versiData = "1.3.3-40a33854f4";
