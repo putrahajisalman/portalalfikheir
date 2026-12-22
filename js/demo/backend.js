@@ -1,4 +1,4 @@
-/* Alfi Kheir Property — backend Mode Demo v1.3.0 (DIBANGUN OTOMATIS oleh tools/build-demo.js dari backend/*.gs — jangan diedit manual) */
+/* Alfi Kheir Property — backend Mode Demo v1.3.2 (DIBANGUN OTOMATIS oleh tools/build-demo.js dari backend/*.gs — jangan diedit manual) */
 window.AKP_BACKEND = function (G) {
 "use strict";
 var SpreadsheetApp = G.SpreadsheetApp; var DriveApp = G.DriveApp; var DocumentApp = G.DocumentApp; var CacheService = G.CacheService; var PropertiesService = G.PropertiesService; var LockService = G.LockService; var Utilities = G.Utilities; var ContentService = G.ContentService; var MailApp = G.MailApp; var UrlFetchApp = G.UrlFetchApp; var ScriptApp = G.ScriptApp; var Session = G.Session; var Logger = G.Logger; var console = G.console; var HtmlService = G.HtmlService;
@@ -376,7 +376,7 @@ var XlsxLib = (function () {
  * Frontend: GitHub Pages (fetch POST text/plain). Tidak memakai HtmlService.
  * Semua rahasia di Script Properties. Tidak ada ID/token di kode ini.
  * ===================================================================== */
-var APP_VERSION = '1.3.0';
+var APP_VERSION = '1.3.2';
 var SCHEMA_VERSION = 1;
 var TZ = 'Asia/Jakarta';
 
@@ -728,6 +728,22 @@ var DB = (function () {
       return hasil;
     },
     update: function (t, id, patch) { var p = Object.assign({}, patch); p[meta(t).pk] = id; return api.updateMany(t, [p])[0]; },
+    /* hapus baris permanen berdasarkan kunci. Wajib dipanggil di bawah kunci tulis
+       (rute tulis): posisi baris bergeser, jadi pemanggil lain harus memuat ulang. */
+    hapus: function (t, ids) {
+      var m = muat(t), sh = sheet(t), idx = [];
+      (ids || []).forEach(function (id) { var i = m.pos[id]; if (i === undefined) throw galat_('Data ' + t + ' ' + id + ' tidak ditemukan.'); if (idx.indexOf(i) === -1) idx.push(i); });
+      if (!idx.length) return 0;
+      idx.sort(function (a, b) { return b - a; });                                   // dari bawah agar posisi di atasnya tidak bergeser
+      if (sh.getMaxRows() - idx.length < 2) sh.insertRowsAfter(sh.getMaxRows(), 10);  // Sheets menolak bila semua baris non-beku terhapus
+      for (var k = 0; k < idx.length;) {
+        var akhir = idx[k], n = 1; while (k + n < idx.length && idx[k + n] === akhir - n) n++;
+        sh.deleteRows(akhir - n + 3, n);                                              // indeks i = baris sheet i+2
+        k += n;
+      }
+      delete memo[t]; bump_('t_' + t);
+      return idx.length;
+    },
     /* baca N baris terakhir tanpa memuat seluruh tabel (untuk log besar) */
     tail: function (t, n) {
       var s = meta(t), sh = sheet(t), lr = sh.getLastRow(); if (lr < 2) return [];
@@ -893,50 +909,89 @@ function audit_(ctx, aksi, entitas, id, lama, baru, alasan) {
   _AUDIT_Q.push({ Waktu: nowIso_(), UserID: ctx && ctx.user ? ctx.user.ID : 'SISTEM', Nama: ctx && ctx.user ? ctx.user.Nama : 'Sistem', Peran: ctx && ctx.user ? ctx.user.Peran : 'SISTEM', Aksi: aksi, Entitas: entitas || '', EntitasID: id || '', Lama: ringkas(lama), Baru: ringkas(baru), Alasan: alasan || '' });
 }
 function isiHashAudit_(r, prev) { return sha256Hex_([prev, r.ID, r.Waktu, r.UserID, r.Aksi, r.Entitas, r.EntitasID, r.Lama, r.Baru, r.Alasan].join('|')); }
-/* Kunci skrip yang sedang dipegang eksekusi ini (diisi oleh jalankan_ / flushAudit_). */
+/* ---------------------------------------------------------------------
+ * KUNCI SKRIP — satu pintu untuk semua penulisan
+ * Dua hal wajib yang mudah terlewat, sebab itu dikumpulkan di sini:
+ *  1. SESUDAH kunci didapat: buang semua yang dibaca sebelum/selama menunggu
+ *     (Script Properties, versi cache, isi tabel). Eksekusi lain bisa sudah
+ *     menulis, sehingga nomor urut & ujung rantai audit di memo sudah basi.
+ *  2. SEBELUM kunci dilepas: SpreadsheetApp.flush(). Tulisan ke Sheets ditunda
+ *     oleh Google; tanpa flush, eksekusi berikutnya melihat baris terakhir yang
+ *     lama lalu menimpa baris yang baru saja ditulis.
+ * Jangan memakai LockService langsung di tempat lain.
+ * ------------------------------------------------------------------- */
 var _KUNCI_AKTIF = null;
-/* Jalankan fn sambil memegang kunci skrip. Kalau pemanggil sudah memegang, langsung jalan. */
-function denganKunci_(fn, tungguMs) {
-  if (_KUNCI_AKTIF) return fn();
+function ambilKunci_(tungguMs) {
   var k = LockService.getScriptLock(), dapat = false;
   try { dapat = k.tryLock(tungguMs || 20000); } catch (e) { dapat = false; }
-  if (dapat) _KUNCI_AKTIF = k;
-  try { return fn(); } finally { if (dapat) { _KUNCI_AKTIF = null; try { k.releaseLock(); } catch (e2) { } } }
+  if (!dapat) return false;
+  _KUNCI_AKTIF = k;
+  var ss = _PROP_MEMO ? DB_GRUP.map(function (g) { return _PROP_MEMO['SS_' + g]; }).join() : '';
+  segarProp_(); _VER_MEMO = {}; DB.lupakan();
+  if (ss !== DB_GRUP.map(function (g) { return _PROP_MEMO['SS_' + g]; }).join()) _SS_MEMO = {};   // database baru dibuat selagi menunggu
+  return true;
+}
+function lepasKunci_() {
+  var k = _KUNCI_AKTIF; if (!k) return;
+  try { SpreadsheetApp.flush(); } finally { _KUNCI_AKTIF = null; try { k.releaseLock(); } catch (e) { } }
+}
+/* Sheets mengubah sebagian teks saat menyimpan (petik/sama dengan di depan, \r\n, emoji
+ * terpotong). Samakan dulu, supaya sidik jari dihitung dari isi yang benar-benar tersimpan. */
+function teksAudit_(v) {
+  var t = String(v === undefined || v === null ? '' : v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+    .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, function (m) { return m.length === 2 ? m : '\uFFFD'; });
+  return /^['=]/.test(t) ? ' ' + t : t;
 }
 function flushAudit_() {
   if (!_AUDIT_Q.length) return null;
-  return denganKunci_(function () {
-    /* WAJIB dibaca segar dari Script Properties, bukan dari memo prop_():
-     * memo diisi di awal eksekusi, sebelum kunci didapat, jadi bisa tertinggal
-     * di belakang eksekusi lain yang sudah menyambung rantai. */
-    var sp = PROPS_().getProperties();
-    var prev = sp.AUDIT_LAST_HASH || 'GENESIS', n = Number(sp.AUDIT_COUNT || '0'), terakhir = null;
-    var ids = DB.idBaru('Audit_Log', _AUDIT_Q.length);
-    _AUDIT_Q.forEach(function (r, i) { r.ID = ids[i]; r.Prev = prev; r.Hash = isiHashAudit_(r, prev); prev = r.Hash; terakhir = r; n++; });
-    DB.insert('Audit_Log', _AUDIT_Q);
-    setProps_({ AUDIT_LAST_HASH: prev, AUDIT_COUNT: String(n) });
+  var milik = !_KUNCI_AKTIF;
+  if (milik && !ambilKunci_(20000)) {
+    /* Jangan pernah menyambung rantai tanpa kunci. Titipkan; ikut tersimpan pada penulisan berikutnya. */
+    _AUDIT_Q.forEach(function (r, i) { try { setProp_('AUDIT_TUNDA_' + Date.now() + '_' + i + '_' + Math.floor(Math.random() * 1e6), JSON.stringify(r)); } catch (e) { console.error('audit tertunda gagal dititipkan: ' + e.message); } });
+    _AUDIT_Q = []; return null;
+  }
+  try {
+    var sp = PROPS_().getProperties(), titip = Object.keys(sp).filter(function (k) { return /^AUDIT_TUNDA_/.test(k); }).sort();
+    var antre = titip.map(function (k) { return J_(sp[k], null); }).filter(Boolean).concat(_AUDIT_Q);
+    var prev = sp.AUDIT_LAST_HASH || 'GENESIS', ids = DB.idBaru('Audit_Log', antre.length), terakhir = null;
+    antre.forEach(function (r, i) {
+      ['Waktu', 'UserID', 'Nama', 'Peran', 'Aksi', 'Entitas', 'EntitasID', 'Lama', 'Baru', 'Alasan'].forEach(function (k) { r[k] = teksAudit_(r[k]); });
+      r.ID = ids[i]; r.Prev = prev; r.Hash = isiHashAudit_(r, prev); prev = r.Hash; terakhir = r;
+    });
+    DB.insert('Audit_Log', antre);
+    SpreadsheetApp.flush();   // pastikan barisnya benar-benar tersimpan dulu, baru ujung rantai dimajukan
+    setProps_({ AUDIT_LAST_HASH: prev, AUDIT_COUNT: String(Number(sp.AUDIT_COUNT || '0') + antre.length) });
+    titip.forEach(delProp_);
     _AUDIT_Q = [];
     return { hash: terakhir.Hash, id: terakhir.ID, waktu: terakhir.Waktu };
-  });
+  } finally { if (milik) lepasKunci_(); }
 }
-/* Diperiksa trigger harian & dari Panel. Hasil disimpan ke AUDIT_INTEGRITAS. */
+/* Diperiksa trigger harian & dari Panel. Hasil disimpan ke AUDIT_INTEGRITAS.
+ * Selalu di dalam kunci: isi sheet dan catatan sistem harus dari saat yang sama. */
 function periksaRantaiAudit_() {
-  var sh = DB.sheet('Audit_Log'), s = DB.meta('Audit_Log'), lr = sh.getLastRow(), prev = 'GENESIS', rusak = null, n = 0;
-  if (lr > 1) {
-    var rows = sh.getRange(2, 1, lr - 1, s._k.length).getValues();
-    for (var i = 0; i < rows.length; i++) {
-      var r = {}; s._k.forEach(function (k, j) { r[k] = rows[i][j] instanceof Date ? rows[i][j].toISOString() : String(rows[i][j]); });
-      if (!r.ID) continue; n++;
-      if (r.Prev !== prev || isiHashAudit_(r, prev) !== r.Hash) { rusak = { baris: i + 2, id: r.ID }; break; }
-      prev = r.Hash;
+  var milik = !_KUNCI_AKTIF;
+  if (milik && !ambilKunci_(20000)) return J_(prop_('AUDIT_INTEGRITAS', ''), null) || { ok: true, diperiksa: 0, belumDiperiksa: true };
+  try {
+    var sh = DB.sheet('Audit_Log'), s = DB.meta('Audit_Log'), lr = sh.getLastRow(), prev = 'GENESIS', rusak = null, n = 0;
+    if (lr > 1) {
+      var rows = sh.getRange(2, 1, lr - 1, s._k.length).getValues();
+      for (var i = 0; i < rows.length; i++) {
+        var r = barisAudit_(s, rows[i]);
+        if (!r.ID) continue; n++;
+        if (r.Prev !== prev) { rusak = { baris: i + 2, id: r.ID, pesan: 'Baris ' + (i + 2) + ' (' + r.ID + ') tidak menyambung ke baris sebelumnya: ada catatan yang hilang atau tertimpa.' }; break; }
+        if (isiHashAudit_(r, prev) !== r.Hash) { rusak = { baris: i + 2, id: r.ID, pesan: 'Isi baris ' + (i + 2) + ' (' + r.ID + ') berubah setelah dicatat.' }; break; }
+        prev = r.Hash;
+      }
     }
-  }
-  if (!rusak && n !== Number(prop_('AUDIT_COUNT', '0'))) rusak = { baris: lr, id: 'JUMLAH', pesan: 'Jumlah baris audit (' + n + ') tidak sama dengan catatan sistem (' + prop_('AUDIT_COUNT', '0') + '). Ada baris yang dihapus/ditambah manual.' };
-  if (!rusak && prev !== prop_('AUDIT_LAST_HASH', 'GENESIS')) rusak = { baris: lr, id: 'UJUNG', pesan: 'Hash terakhir tidak cocok dengan catatan sistem.' };
-  var hasil = { ok: !rusak, diperiksa: n, waktu: nowIso_(), rusak: rusak };
-  setProp_('AUDIT_INTEGRITAS', JSON.stringify(hasil));
-  return hasil;
+    var tercatat = Number(prop_('AUDIT_COUNT', '0'));
+    if (!rusak && n !== tercatat) rusak = { baris: lr, id: 'JUMLAH', pesan: 'Jumlah baris audit (' + n + ') tidak sama dengan catatan sistem (' + tercatat + '). Ada baris yang dihapus/ditambah manual.' };
+    if (!rusak && prev !== prop_('AUDIT_LAST_HASH', 'GENESIS')) rusak = { baris: lr, id: 'UJUNG', pesan: 'Hash terakhir tidak cocok dengan catatan sistem.' };
+    var hasil = { ok: !rusak, diperiksa: n, waktu: nowIso_(), rusak: rusak };
+    setProp_('AUDIT_INTEGRITAS', JSON.stringify(hasil));
+    return hasil;
+  } finally { if (milik) lepasKunci_(); }
 }
+function barisAudit_(s, sel) { var r = {}; s._k.forEach(function (k, j) { r[k] = sel[j] instanceof Date ? sel[j].toISOString() : String(sel[j]); }); return r; }
 
 /* ---------------------------------------------------------------------
  * NOTIFIKASI DALAM APLIKASI (lonceng)
@@ -1135,6 +1190,9 @@ function rute_() {
     'panel.proyekSimpan': { fn: apiPanelProyekSimpan_, tulis: true, direktur: true },
     'panel.unitSimpan': { fn: apiPanelUnitSimpan_, tulis: true, direktur: true },
     'panel.unitMassal': { fn: apiPanelUnitMassal_, tulis: true, direktur: true },
+    'panel.blokDaftar': { fn: apiPanelBlokDaftar_, direktur: true },
+    'panel.blokUbah': { fn: apiPanelBlokUbah_, tulis: true, direktur: true, pin: true },
+    'panel.blokHapus': { fn: apiPanelBlokHapus_, tulis: true, direktur: true, pin: true },
     'panel.pengaturan': { fn: apiPanelPengaturan_, direktur: true },
     'panel.pengaturanSimpan': { fn: apiPanelPengaturanSimpan_, tulis: true, direktur: true },
     'panel.asetUnggah': { fn: apiPanelAsetUnggah_, tulis: true, direktur: true },
@@ -1223,7 +1281,7 @@ function doPost(e) {
 /* Inti eksekusi: dipakai doPost, doGet, batch, dan Mode Demo */
 function jalankan_(aksi, token, data, viaGet) {
   resetEksekusi_();
-  var r = rute_()[aksi], kunci = null, ctx = { aksi: aksi, data: data };
+  var r = rute_()[aksi], ctx = { aksi: aksi, data: data };
   _AUDIT_Q = []; _NOTIF_IN = []; _NQ_WEB = []; _AUDIT_TOLAK = [];
   try {
     if (!r) throw galat_('Aksi tidak dikenal: ' + aksi, 'NOT_FOUND');
@@ -1240,7 +1298,7 @@ function jalankan_(aksi, token, data, viaGet) {
       if (r.direktur && u.Peran !== 'DIREKTUR' && !(r.izinSetara && boleh_(ctx, r.izinSetara))) { catatAksesDitolak_(aksi, 'PERAN', u); throw galat_('Hanya Direktur (Superadmin) yang dapat melakukan tindakan ini.', 'FORBIDDEN'); }
       if (r.pin) verifikasiPin_(u, data && data.pinKonfirmasi);
     }
-    if (r.tulis) { kunci = LockService.getScriptLock(); if (!kunci.tryLock(25000)) throw galat_('Server sedang sibuk memproses antrean. Coba lagi beberapa detik.', 'BUSY'); _KUNCI_AKTIF = kunci; }
+    if (r.tulis && !ambilKunci_(25000)) throw galat_('Server sedang sibuk memproses antrean. Coba lagi beberapa detik.', 'BUSY');
     var res = r.fn(ctx, data || {}) || ok_(null);
     if (r.tulis && !r.tanpaAudit && res.success !== false && !res._tanpaAudit) {
       if (!_AUDIT_Q.length) audit_(ctx, aksi.toUpperCase().replace('.', '_'), res.auditEntitas || '', res.auditId || '', null, redaksi_(ringkasData_(data)), data && data.alasan);
@@ -1248,13 +1306,13 @@ function jalankan_(aksi, token, data, viaGet) {
     var cap = flushAudit_(); flushNotifApp_(); simpanAntrianWeb_();
     if (cap) res.cap = cap;
     delete res.auditEntitas; delete res.auditId; delete res._tanpaAudit;
-    if (kunci) { _KUNCI_AKTIF = null; kunci.releaseLock(); }
+    lepasKunci_();
     return res;
   } catch (err) {
     _AUDIT_Q = []; _NOTIF_IN = []; _NQ_WEB = [];
     // catatan penolakan keamanan tetap disimpan (flushAudit_ mengambil kunci sendiri bila perlu)
     try { if (_AUDIT_TOLAK.length) { _AUDIT_Q = _AUDIT_TOLAK; _AUDIT_TOLAK = []; flushAudit_(); } } catch (x) { }
-    if (kunci) try { _KUNCI_AKTIF = null; kunci.releaseLock(); } catch (x2) { }
+    try { lepasKunci_(); } catch (x2) { }
     if (!err.app) try { console.error(aksi + ': ' + (err.stack || err.message)); } catch (x3) { }
     return { success: false, message: err.app ? err.message : 'Terjadi kesalahan server: ' + err.message, code: err.kode || 'ERROR', fields: err.fields || undefined };
   }
@@ -1291,9 +1349,8 @@ function verifikasiPin_(u, pin) {
   if (!samaAman_(hashPin_(String(pin), u.PinSalt), u.PinHash)) {
     var n = (u.GagalPin || 0) + 1, patch = { GagalPin: n };
     if (n >= 5) { patch.TerkunciSampai = new Date(Date.now() + 15 * 60000).toISOString(); patch.GagalPin = 0; }
-    var kk = LockService.getScriptLock(); var dapat = false;
-    try { dapat = kk.tryLock(3000); } catch (x) { dapat = false; }
-    try { DB.update('Pengguna', u.ID, patch); } finally { if (dapat) kk.releaseLock(); }
+    var dapat = ambilKunci_(3000);
+    try { DB.update('Pengguna', u.ID, patch); } finally { if (dapat) lepasKunci_(); }
     auditGagal_(u, 'PIN_KONFIRMASI_SALAH', 'Pengguna', u.ID, 'Percobaan ke-' + n);
     throw galat_('PIN konfirmasi salah.' + (n >= 3 && n < 5 ? ' Sisa percobaan: ' + (5 - n) + '.' : ''), 'PIN_SALAH');
   }
@@ -3635,10 +3692,15 @@ function apiPanelProyekSimpan_(ctx, d) {
 }
 function kodeUnit_(proyek, tahap, blok, nomor) { return [proyek.Kode, tahap ? tahap.Kode : '', String(blok).toUpperCase(), ('000' + nomor).slice(-3)].filter(Boolean).join('-'); }
 function apiPanelUnitSimpan_(ctx, d) {
+  /* Ubah unit (ada kode): proyek, tahap, blok, nomor, dan segmen diambil dari unit itu
+     sendiri bila tidak dikirim — form "Ubah satu unit" hanya mengirim isian yang bisa diubah. */
+  var lama = d.kode ? DB.get('Unit', str_(d.kode).toUpperCase()) : null;
+  if (d.kode && !lama) throw galat_('Unit ' + str_(d.kode).toUpperCase() + ' tidak ditemukan.', 'NOT_FOUND');
+  if (lama) d = Object.assign({ segmen: lama.Segmen }, d, { proyekId: lama.ProyekID, tahapId: lama.TahapID, blok: lama.Blok, nomor: lama.Nomor });   // identitas unit tidak berubah lewat Ubah unit
   var p = DB.get('Proyek', d.proyekId); if (!p) throw galat_('Proyek tidak ditemukan.', 'VALIDATION', { proyekId: 'Pilih proyek.' });
   var th = d.tahapId ? DB.get('Tahap_Proyek', d.tahapId) : null;
   wajibIsi_(d, [['blok', 'Blok'], ['nomor', 'Nomor'], ['tipe', 'Tipe rumah']]);
-  var lama = d.kode ? DB.get('Unit', d.kode) : null, kode = lama ? lama.Kode : kodeUnit_(p, th, d.blok, d.nomor);
+  var kode = lama ? lama.Kode : kodeUnit_(p, th, d.blok, d.nomor);
   if (!lama && DB.get('Unit', kode)) throw galat_('Kode unit ' + kode + ' sudah ada.', 'VALIDATION', { nomor: 'Unit sudah ada.' });
   var o = { ProyekID: p.ID, TahapID: th ? th.ID : '', Blok: str_(d.blok).toUpperCase(), Nomor: str_(d.nomor), Tipe: str_(d.tipe), Segmen: str_(d.segmen) || 'Subsidi', LuasTanah: num_(d.lt), LuasBangunan: num_(d.lb), HargaStandar: num_(d.harga), Hook: d.hook ? 'YA' : '', Catatan: str_(d.catatan), TargetSelesai: tglValid_(d.target) ? d.target : (lama ? lama.TargetSelesai : ''), Diperbarui: nowIso_() };
   if (d.statusKhusus !== undefined) {
@@ -3664,6 +3726,77 @@ function apiPanelUnitMassal_(ctx, d) {
   if (baru.length) DB.insert('Unit', baru);
   audit_(ctx, 'UNIT_MASSAL', 'Unit', p.Kode + ' ' + d.blok, null, { dibuat: baru.length, dilewati: lewat.length });
   return ok_({ dibuat: baru.length, dilewati: lewat }, baru.length + ' unit dibuat' + (lewat.length ? ', ' + lewat.length + ' sudah ada dilewati' : '') + '.');
+}
+
+/* ---------------- KELOLA BLOK: ganti nama / hapus ----------------
+ * Blok = unit aktif dengan ProyekID + TahapID + Blok yang sama.
+ * Kode unit (KODE-TAHAP-BLOK-NNN) dirujuk tabel lain, jadi hanya blok yang
+ * SEMUA unitnya belum terpakai yang boleh diganti nama atau dihapus. */
+var RUJUKAN_UNIT = [['Transaksi_Unit', 'transaksi konsumen'], ['Progres_Fisik', 'progres pembangunan'], ['Foto_Progres', 'foto progres'], ['QC_Unit', 'QC'],
+  ['Laporan_Harian', 'laporan harian'], ['Transaksi_Keuangan', 'transaksi keuangan'], ['Permintaan_Material', 'permintaan material']];
+function pemakaianUnit_(units) {
+  var set = {}, hasil = {};
+  function catat(kode, alasan) { var a = hasil[kode] = hasil[kode] || []; if (a.indexOf(alasan) === -1) a.push(alasan); }
+  units.forEach(function (u) {
+    set[u.Kode] = 1;
+    if (u.StatusJual && u.StatusJual !== 'TERSEDIA') catat(u.Kode, 'status jual ' + u.StatusJual.toLowerCase());
+    if ((u.StatusBangun && u.StatusBangun !== 'BELUM') || u.Progres > 0) catat(u.Kode, 'pembangunan berjalan');
+  });
+  RUJUKAN_UNIT.forEach(function (r) { DB.all(r[0]).forEach(function (x) { if (set[x.UnitKode]) catat(x.UnitKode, r[1]); }); });
+  return hasil;
+}
+function ringkasPakai_(pakai) {
+  var kode = Object.keys(pakai);
+  return kode.length + ' unit sudah terpakai, mis. ' + kode.slice(0, 3).map(function (k) { return k + ' (' + pakai[k].join(', ') + ')'; }).join('; ') + (kode.length > 3 ? '; …' : '') + '.';
+}
+function blokProyek_(d) {
+  var p = DB.get('Proyek', d.proyekId); if (!p) throw galat_('Proyek tidak ditemukan.', 'NOT_FOUND');
+  var blok = str_(d.blok).toUpperCase(), tahap = str_(d.tahapId);
+  var units = DB.aktif('Unit').filter(function (u) { return u.ProyekID === p.ID && (u.TahapID || '') === tahap && u.Blok === blok; });
+  if (!units.length) throw galat_('Blok ' + blok + ' tidak ditemukan di proyek ini. Muat ulang halaman.', 'NOT_FOUND');
+  if (!str_(d.alasan)) throw galat_('Alasan wajib.', 'VALIDATION', { alasan: 'Alasan wajib.' });
+  return { p: p, blok: blok, tahap: tahap, units: units };
+}
+function apiPanelBlokDaftar_(ctx, d) {
+  var p = DB.get('Proyek', d.proyekId); if (!p) throw galat_('Proyek tidak ditemukan.', 'NOT_FOUND');
+  var units = DB.aktif('Unit').filter(function (u) { return u.ProyekID === p.ID; }), pakai = pemakaianUnit_(units), th = indeks_(DB.all('Tahap_Proyek'), 'ID'), g = {};
+  units.forEach(function (u) {
+    var k = (u.TahapID || '') + '|' + u.Blok, b = g[k], n = Number(u.Nomor);
+    if (!b) b = g[k] = { tahapId: u.TahapID || '', tahap: th[u.TahapID] ? th[u.TahapID].Nama : '', blok: u.Blok, jumlah: 0, terpakai: 0, min: null, max: null, alasan: [] };
+    b.jumlah++;
+    if (!isNaN(n)) { b.min = b.min === null ? n : Math.min(b.min, n); b.max = b.max === null ? n : Math.max(b.max, n); }
+    if (pakai[u.Kode]) { b.terpakai++; pakai[u.Kode].forEach(function (a) { if (b.alasan.indexOf(a) === -1) b.alasan.push(a); }); }
+  });
+  var daftar = Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return a.tahap.localeCompare(b.tahap) || String(a.blok).localeCompare(String(b.blok), undefined, { numeric: true }); });
+  return ok_({ proyek: { id: p.ID, kode: p.Kode, nama: p.Nama }, blok: daftar });
+}
+function apiPanelBlokUbah_(ctx, d) {
+  var b = blokProyek_(d), baru = str_(d.blokBaru).toUpperCase();
+  if (!/^[A-Z0-9]{1,10}$/.test(baru)) throw galat_('Nama blok baru hanya huruf dan angka, tanpa spasi (maks 10 karakter).', 'VALIDATION', { blokBaru: 'Mis. A, B2, 10.' });
+  if (baru === b.blok) throw galat_('Nama blok baru sama dengan nama lama.', 'VALIDATION', { blokBaru: 'Sama dengan nama lama.' });
+  var pakai = pemakaianUnit_(b.units);
+  if (Object.keys(pakai).length) throw galat_('Blok ' + b.blok + ' tidak bisa diganti nama: ' + ringkasPakai_(pakai) + ' Kode unit yang sudah dipakai tidak boleh berubah agar riwayatnya tidak terputus.', 'VALIDATION');
+  var th = b.tahap ? DB.get('Tahap_Proyek', b.tahap) : null, waktu = nowIso_(), lama = [], baruKode = {}, bentrok = [];
+  var salinan = b.units.map(function (u) {
+    var k = kodeUnit_(b.p, th, baru, u.Nomor);
+    if (DB.get('Unit', k) || baruKode[k]) bentrok.push(k);
+    baruKode[k] = 1; lama.push(u.Kode);
+    return Object.assign({}, u, { Kode: k, Blok: baru, Diperbarui: waktu });
+  });
+  if (bentrok.length) throw galat_('Kode ' + bentrok.slice(0, 3).join(', ') + (bentrok.length > 3 ? ' dan ' + (bentrok.length - 3) + ' lainnya' : '') + ' sudah ada. Pilih nama blok lain.', 'VALIDATION', { blokBaru: 'Bentrok dengan unit yang sudah ada.' });
+  var gabung = DB.aktif('Unit').some(function (u) { return u.ProyekID === b.p.ID && (u.TahapID || '') === b.tahap && u.Blok === baru; });
+  DB.insert('Unit', salinan);   // sisip dulu, baru hapus: bila gagal di tengah, data tidak hilang
+  DB.hapus('Unit', lama);
+  audit_(ctx, 'BLOK_UBAH', 'Unit', b.p.Kode + ' ' + b.blok + '→' + baru, { blok: b.blok, jumlah: lama.length, kode: lama }, { blok: baru, kode: salinan.map(function (s) { return s.Kode; }) }, d.alasan);
+  return ok_({ jumlah: lama.length, blok: baru }, 'Blok ' + b.blok + ' kini Blok ' + baru + (gabung ? ' (digabung dengan Blok ' + baru + ' yang sudah ada)' : '') + ' · ' + lama.length + ' unit. Kode unit ikut berubah, mis. ' + lama[0] + ' → ' + salinan[0].Kode + '.');
+}
+function apiPanelBlokHapus_(ctx, d) {
+  var b = blokProyek_(d), pakai = pemakaianUnit_(b.units);
+  if (Object.keys(pakai).length) throw galat_('Blok ' + b.blok + ' tidak bisa dihapus: ' + ringkasPakai_(pakai) + ' Unit yang sudah terpakai tidak boleh dihapus agar riwayatnya tetap utuh. Bila tidak dipakai lagi, tandai "Tidak dijual" lewat Ubah satu unit.', 'VALIDATION');
+  var kode = b.units.map(function (u) { return u.Kode; }), u0 = b.units[0];
+  DB.hapus('Unit', kode);
+  audit_(ctx, 'BLOK_HAPUS', 'Unit', b.p.Kode + ' ' + b.blok, { blok: b.blok, tahapId: b.tahap, jumlah: kode.length, tipe: u0.Tipe, segmen: u0.Segmen, harga: u0.HargaStandar, kode: kode }, null, d.alasan);
+  return ok_({ jumlah: kode.length }, 'Blok ' + b.blok + ' dihapus (' + kode.length + ' unit).');
 }
 
 /* ---------------- PENGATURAN, IDENTITAS, TAMPILAN ---------------- */
@@ -3836,8 +3969,8 @@ function htmlEmail_(subjek, pesan) {
 /* ---------------- prosesor antrean (target trigger — tanpa garis bawah) ---------------- */
 function prosesAntrianNotif(opsi) {
   opsi = opsi || {};
-  if (!opsi.paksa && prop_('ANTRIAN_ADA') !== '1') { try { deteksiWAOtomatis_(); } catch (e) { } return { info: 'antrean kosong' }; }
-  var kunci = LockService.getScriptLock(); if (!kunci.tryLock(8000)) return { info: 'prosesor sedang berjalan' }; _KUNCI_AKTIF = kunci;
+  if (!opsi.paksa && prop_('ANTRIAN_ADA') !== '1') { if (waktunyaDeteksiWA_() && ambilKunci_(5000)) { try { deteksiWAOtomatis_(); } catch (e) { } finally { lepasKunci_(); } } return { info: 'antrean kosong' }; }
+  if (!ambilKunci_(8000)) return { info: 'prosesor sedang berjalan' };
   var hasil = { wa: 0, email: 0, gagal: 0 };
   try {
     var sh = DB.sheet('AntrianNotif'), s = DB.meta('AntrianNotif'), lr = sh.getLastRow(), mulai = Math.max(2, Number(prop_('ANTRIAN_MULAI', '2')));
@@ -3888,7 +4021,7 @@ function prosesAntrianNotif(opsi) {
     crmCatatKirim_(tersentuh.filter(function (i) { return vals[i][iS] === 'Terkirim'; }).map(function (i) { return vals[i][s._k.indexOf('Tujuan')]; }));
     var pertama = -1; for (var q = 0; q < vals.length; q++) if (vals[q][iS] === 'Antri') { pertama = q; break; }
     if (pertama < 0) setProps_({ ANTRIAN_MULAI: String(lr + 1), ANTRIAN_ADA: '0' }); else setProp_('ANTRIAN_MULAI', String(mulai + pertama));
-  } finally { _KUNCI_AKTIF = null; kunci.releaseLock(); }
+  } finally { lepasKunci_(); }
   return hasil;
 }
 
@@ -3947,9 +4080,9 @@ function apiWaValidate_(ctx, d) {
   if (ubah.length) DB.updateMany('CRM_Kontak', ubah);
   return { success: true, data: { hasil: peta }, _tanpaAudit: true };
 }
+function waktunyaDeteksiWA_() { return Date.now() - Number(prop_('DETEKSI_WA_TERAKHIR', '0')) >= 10 * 60000 && setting_('WA_DETEKSI_OTOMATIS', 'YA') === 'YA' && waAktif_(); }
 function deteksiWAOtomatis_() {
-  if (setting_('WA_DETEKSI_OTOMATIS', 'YA') !== 'YA' || !waAktif_()) return;
-  if (Date.now() - Number(prop_('DETEKSI_WA_TERAKHIR', '0')) < 10 * 60000) return;
+  if (!waktunyaDeteksiWA_()) return;
   setProp_('DETEKSI_WA_TERAKHIR', String(Date.now()));
   var calon = DB.where('CRM_Kontak', function (k) { return !k.StatusWA && hpValid_(k.NoWA); }).slice(0, 50);
   if (calon.length) apiWaValidate_({}, { nomor: calon.map(function (k) { return k.NoWA; }) });
@@ -5204,7 +5337,7 @@ var QC_BAWAAN = [['Struktur & dinding tanpa retak', 'Permukaan tegak lurus, beba
 var _PIN_STAF_DEMO = [];
 function setupAppEnvironment(opsi) {
   opsi = opsi || {};
-  var kunci = LockService.getScriptLock(); kunci.waitLock(30000); _KUNCI_AKTIF = kunci;
+  if (!ambilKunci_(30000)) throw new Error('Server sedang sibuk. Tunggu sebentar lalu jalankan lagi.');
   try {
     segarProp_();
     Logger.log('🚀 Setup Alfi Kheir Property v' + APP_VERSION + ' dimulai…');
@@ -5257,7 +5390,7 @@ function setupAppEnvironment(opsi) {
     Logger.log('');
     Logger.log('➡ Langkah berikutnya: Deploy → New deployment → Web app (Execute as: Me, Who has access: Anyone) lalu salin URL /exec ke js/config.js.');
     return { ok: true, pinDirektur: opsi.pinDemo ? opsi.pinDemo : (pinDir ? '(lihat log)' : '') };
-  } finally { _KUNCI_AKTIF = null; kunci.releaseLock(); }
+  } finally { lepasKunci_(); }
 }
 function siapkanSheet_(ss, t) {
   var s = DB.meta(t), sh = ss.getSheetByName(t);
@@ -5314,7 +5447,7 @@ function pemicuMenit() {
 function tugasHarian() {
   var hasil = periksaRantaiAudit_();
   try { buatCadangan_(); } catch (e) { console.error('cadangan: ' + e.message); }
-  var kunci = LockService.getScriptLock(); if (!kunci.tryLock(20000)) return; _KUNCI_AKTIF = kunci;
+  if (!ambilKunci_(20000)) return;
   try {
     _AUDIT_Q = []; _NQ_WEB = []; _NOTIF_IN = [];
     var hari = hariIni_(), sistem = { user: { ID: 'SISTEM', Nama: 'Sistem', Peran: 'SISTEM' } };
@@ -5338,25 +5471,25 @@ function tugasHarian() {
     if (setting_('EMAIL_HARIAN', 'YA') === 'YA') {
       var dir = DB.one('Pengguna', function (u) { return u.Peran === 'DIREKTUR'; });
       if (dir && dir.Email) {
-        var tind = perluTindakan_({ user: dir, izin: {} }), isi = 'Ringkasan ' + tglIndo_(hari) + '\n\n' + (tind.length ? tind.map(function (x) { return '• ' + x.judul + ': ' + x.jumlah + (x.sub ? ' — ' + x.sub : ''); }).join('\n') : 'Tidak ada tindakan yang menunggu.') + '\n\nIntegritas audit log: ' + (hasil.ok ? 'utuh ✅' : 'PERLU DIPERIKSA ⚠');
+        var tind = perluTindakan_({ user: dir, izin: {} }), isi = 'Ringkasan ' + tglIndo_(hari) + '\n\n' + (tind.length ? tind.map(function (x) { return '• ' + x.judul + ': ' + x.jumlah + (x.sub ? ' — ' + x.sub : ''); }).join('\n') : 'Tidak ada tindakan yang menunggu.') + '\n\nIntegritas audit log: ' + (hasil.belumDiperiksa ? 'belum sempat diperiksa (server sibuk)' : hasil.ok ? 'utuh ✅' : 'PERLU DIPERIKSA ⚠');
         kirimNotif_('RINGKASAN_HARIAN', { nama: dir.Nama, email: dir.Email }, { isi: isi, tanggal: tglIndo_(hari) }, 'HARIAN-' + hari);
       }
     }
     audit_(sistem, 'TUGAS_HARIAN', 'Sistem', hari, null, { integritas: hasil.ok, tagihan: tg.length, berkas: pb.length });
     flushAudit_(); simpanAntrianWeb_(); flushNotifApp_();
-  } finally { _KUNCI_AKTIF = null; kunci.releaseLock(); }
+  } finally { lepasKunci_(); }
 }
 
 /* ---------------- fungsi editor (jalankan manual bila perlu) ---------------- */
 function resetPinDirektur() {
-  var kunci = LockService.getScriptLock(); kunci.waitLock(20000); _KUNCI_AKTIF = kunci;
+  if (!ambilKunci_(20000)) throw new Error('Server sedang sibuk. Tunggu sebentar lalu jalankan lagi.');
   try {
     var d = DB.one('Pengguna', function (u) { return u.Peran === 'DIREKTUR'; }); if (!d) { Logger.log('Akun Direktur belum ada. Jalankan setupAppEnvironment().'); return; }
     var pin = pinAcak_(), salt = Utilities.getUuid();
     DB.update('Pengguna', d.ID, { PinHash: hashPin_(pin, salt), PinSalt: salt, WajibGantiPin: 'YA', GagalPin: 0, TerkunciSampai: '', Aktif: 'YA' });
     cabutSesi_(d.ID); audit_({ user: { ID: 'EDITOR', Nama: 'Editor Apps Script', Peran: 'SISTEM' } }, 'RESET_PIN_DIREKTUR', 'Pengguna', d.ID, '', 'Pemulihan PIN dari editor'); flushAudit_();
     Logger.log('🔐 PIN Direktur baru → username: ' + d.Username + ' · PIN: ' + pin + ' (wajib diganti saat login).');
-  } finally { _KUNCI_AKTIF = null; kunci.releaseLock(); }
+  } finally { lepasKunci_(); }
 }
 function rotasiSecretSesi() { setProp_('SESSION_SECRET', acak_(64)); Logger.log('✅ SESSION_SECRET dirotasi — semua pengguna harus login ulang.'); }
 function cekIntegritasAudit() { var h = periksaRantaiAudit_(); Logger.log(h.ok ? '✅ Rantai audit utuh (' + h.diperiksa + ' baris).' : '⚠ RUSAK: ' + JSON.stringify(h.rusak)); }
@@ -5365,7 +5498,7 @@ function cekIntegritasAudit() { var h = periksaRantaiAudit_(); Logger.log(h.ok ?
  * Isi catatan TIDAK diubah — hanya kolom Prev & Hash yang dihitung ulang berurutan.
  * Perbaikan ini sendiri dicatat sebagai baris audit RANTAI_DIPERBAIKI. Jalankan dari editor. */
 function perbaikiRantaiAudit() {
-  var kunci = LockService.getScriptLock(); kunci.waitLock(60000); _KUNCI_AKTIF = kunci;
+  if (!ambilKunci_(60000)) throw new Error('Server sedang sibuk. Tunggu sebentar lalu jalankan lagi.');
   try {
     var sebelum = periksaRantaiAudit_();
     if (sebelum.ok) { Logger.log('✅ Rantai audit sudah utuh (' + sebelum.diperiksa + ' baris). Tidak ada yang diperbaiki.'); return; }
@@ -5375,7 +5508,7 @@ function perbaikiRantaiAudit() {
     var rows = sh.getRange(2, 1, lr - 1, s._k.length).getValues();
     var prev = 'GENESIS', n = 0, ubah = 0, tulis = [];
     for (var i = 0; i < rows.length; i++) {
-      var r = {}; s._k.forEach(function (k, j) { r[k] = rows[i][j] instanceof Date ? rows[i][j].toISOString() : String(rows[i][j]); });
+      var r = barisAudit_(s, rows[i]);
       if (!r.ID) { tulis.push([rows[i][iPrev], rows[i][iHash]]); continue; }
       n++;
       var h = isiHashAudit_(r, prev);
@@ -5392,14 +5525,44 @@ function perbaikiRantaiAudit() {
     Logger.log(sesudah.ok
       ? '✅ Rantai audit diperbaiki. ' + n + ' baris dirantai ulang (' + ubah + ' baris sidik jarinya berubah). Perbaikan ini tercatat sebagai RANTAI_DIPERBAIKI.'
       : '⚠ Masih rusak setelah perbaikan: ' + JSON.stringify(sesudah.rusak));
-  } finally { _KUNCI_AKTIF = null; kunci.releaseLock(); }
+  } finally { lepasKunci_(); }
+}
+/* HANYA MEMBACA. Jalankan dari editor sebelum perbaikiRantaiAudit untuk melihat penyebab rantai putus,
+ * dan apakah ada nomor data yang ganda atau loncat (jejak dua penyimpanan bersamaan sebelum v1.3.2). */
+function diagnosaData() {
+  if (!ambilKunci_(60000)) throw new Error('Server sedang sibuk. Tunggu sebentar lalu jalankan lagi.');
+  try {
+    var s = DB.meta('Audit_Log'), sh = DB.sheet('Audit_Log'), lr = sh.getLastRow(), rows = lr > 1 ? sh.getRange(2, 1, lr - 1, s._k.length).getValues() : [];
+    var prev = 'GENESIS', putus = [], isi = [], n = 0;
+    rows.forEach(function (sel, i) {
+      var r = barisAudit_(s, sel); if (!r.ID) return; n++;
+      if (r.Prev !== prev) putus.push('baris ' + (i + 2) + ' · ' + r.ID + ' · ' + r.Waktu + ' · ' + r.Aksi);
+      if (isiHashAudit_(r, r.Prev) !== r.Hash) isi.push('baris ' + (i + 2) + ' · ' + r.ID + ' · ' + r.Waktu + ' · ' + r.Aksi);
+      prev = r.Hash;
+    });
+    Logger.log('=== DIAGNOSA v' + APP_VERSION + ' (hanya membaca, tidak mengubah apa pun) ===');
+    Logger.log('Audit: ' + n + ' baris di sheet, ' + prop_('AUDIT_COUNT', '0') + ' menurut catatan sistem.');
+    Logger.log('• Sambungan putus (catatan tertimpa/hilang karena penyimpanan bersamaan): ' + putus.length); putus.slice(0, 15).forEach(function (x) { Logger.log('    ' + x); });
+    Logger.log('• Isi baris berubah setelah dicatat (diedit di spreadsheet): ' + isi.length); isi.slice(0, 15).forEach(function (x) { Logger.log('    ' + x); });
+    var masalah = 0;
+    Object.keys(SCHEMA).forEach(function (t) {
+      var m = DB.meta(t), shT, nomor = {}, ganda = [], maks = 0, min = Infinity, loncat = [], pola = new RegExp('^' + (m.awalan || t.slice(0, 3).toUpperCase()) + '-(\\d+)$');
+      try { shT = DB.sheet(t); } catch (e) { return; }
+      var l = shT.getLastRow(); if (l < 2) return;
+      shT.getRange(2, m._k.indexOf(m.pk) + 1, l - 1, 1).getValues().forEach(function (x) { var c = pola.exec(String(x[0])); if (!c) return; var q = Number(c[1]); if (nomor[q]) ganda.push(String(x[0])); nomor[q] = 1; maks = Math.max(maks, q); min = Math.min(min, q); });
+      for (var q = min; q < maks; q++) if (!nomor[q]) loncat.push(q);
+      if (ganda.length || loncat.length) { masalah++; Logger.log('• ' + t + ': ' + (ganda.length ? 'NOMOR GANDA ' + ganda.slice(0, 10).join(', ') + (ganda.length > 10 ? ' …' : '') : '') + (ganda.length && loncat.length ? ' · ' : '') + (loncat.length ? loncat.length + ' nomor loncat (mis. ' + loncat.slice(0, 8).join(', ') + ')' : '')); }
+    });
+    Logger.log(masalah ? 'Catatan: nomor loncat bisa wajar (penyimpanan yang dibatalkan, akun demo yang dibuang). NOMOR GANDA perlu ditinjau.' : '• Nomor data semua tabel: tidak ada yang ganda atau loncat.');
+    return { audit: n, putus: putus.length, isi: isi.length, tabelBermasalah: masalah };
+  } finally { lepasKunci_(); }
 }
 function matikanKeepWarm() { DB.update('Pengaturan', 'KEEP_WARM', { Nilai: 'TIDAK' }); Logger.log('Keep-warm dimatikan.'); }
 function cekPerforma() { Logger.log(JSON.stringify(apiPanelSistem_().data, null, 2)); }
 /* Mulai data produksi: buat database baru yang bersih (data demo tetap tersimpan di spreadsheet lama) */
 function mulaiDataProduksi() {
-  var kunci = LockService.getScriptLock(); kunci.waitLock(30000); _KUNCI_AKTIF = kunci;
-  try { buatProduksi_(); } finally { _KUNCI_AKTIF = null; kunci.releaseLock(); }
+  if (!ambilKunci_(30000)) throw new Error('Server sedang sibuk. Tunggu sebentar lalu jalankan lagi.');
+  try { buatProduksi_(); } finally { lepasKunci_(); }
 }
 /* Pemanggil wajib sudah memegang kunci skrip */
 function buatProduksi_() {
@@ -5698,6 +5861,6 @@ function rantaiSetujuDemo_(n) { return n > 10000000 ? 1 : 1; }
 
 ;
 
-;return { versi: APP_VERSION, jalankan_: jalankan_, setupAppEnvironment: setupAppEnvironment, prosesAntrianNotif: prosesAntrianNotif, tugasHarian: tugasHarian, identitas_: identitas_, perbaikiRantaiAudit: perbaikiRantaiAudit };
+;return { versi: APP_VERSION, jalankan_: jalankan_, setupAppEnvironment: setupAppEnvironment, prosesAntrianNotif: prosesAntrianNotif, tugasHarian: tugasHarian, identitas_: identitas_, perbaikiRantaiAudit: perbaikiRantaiAudit, diagnosaData: diagnosaData, mulaiDataProduksi: mulaiDataProduksi };
 };
-window.AKP_BACKEND.versiData = "1.3.0-6fa5939725";
+window.AKP_BACKEND.versiData = "1.3.2-ad11e6a217";

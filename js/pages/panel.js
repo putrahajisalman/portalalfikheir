@@ -316,7 +316,7 @@
       return API.baca('dashboard.data', {}).then(function (d) {
         var pr = A.boot.proyek || [];
         return kepalaP('Proyek & unit', 'Tambah proyek perumahan, tahap, dan kavling secara massal. Kode unit otomatis: KODE-TAHAP-BLOK-NNN.', '<button type="button" class="btn" data-massal>' + ik('layers') + 'Tambah unit massal</button><button type="button" class="btn brand" data-baru>' + ik('plus') + 'Proyek baru</button>') +
-          '<div class="grid g2">' + pr.map(function (p) { var s = (d.proyek || []).filter(function (x) { return x.id === p.ID; })[0] || {}; return '<div class="kartu" style="overflow:hidden"><div class="baris" style="gap:0;align-items:stretch"><img src="' + e(A.urlBerkas(s.foto)) + '" alt="" style="width:160px;object-fit:cover;flex:none"><div style="padding:16px 18px;min-width:0" class="tumbuh"><div class="baris rata"><span class="kode">' + e(p.Kode) + '</span>' + A.chip(p.Tipe, 'tint kecil') + '</div><h3 style="margin:8px 0 2px">' + e(p.Nama) + '</h3><div class="redup kecil">' + e(p.Lokasi) + ' · radius ' + (p.RadiusM || 300) + ' m</div><div class="kecil" style="margin-top:8px">' + (s.total || p.JumlahKavling || 0) + ' kavling · ' + (s.terjual || 0) + ' terjual · progres ' + (s.progres || 0) + '%</div><div class="baris bungkus" style="gap:6px;margin-top:10px"><button type="button" class="btn kecil" data-tambahunit="' + e(p.ID) + '">' + ik('plus') + 'Tambah unit</button><button type="button" class="btn lembut mini" data-ubah="' + e(p.ID) + '">' + ik('edit', 'kecil') + 'Ubah</button><a class="btn hantu mini" href="#/kavling?p=' + e(p.ID) + '">' + ik('map', 'kecil') + 'Peta</a></div></div></div></div>'; }).join('') + '</div>' +
+          '<div class="grid g2">' + pr.map(function (p) { var s = (d.proyek || []).filter(function (x) { return x.id === p.ID; })[0] || {}; return '<div class="kartu" style="overflow:hidden"><div class="baris" style="gap:0;align-items:stretch"><img src="' + e(A.urlBerkas(s.foto)) + '" alt="" style="width:160px;object-fit:cover;flex:none"><div style="padding:16px 18px;min-width:0" class="tumbuh"><div class="baris rata"><span class="kode">' + e(p.Kode) + '</span>' + A.chip(p.Tipe, 'tint kecil') + '</div><h3 style="margin:8px 0 2px">' + e(p.Nama) + '</h3><div class="redup kecil">' + e(p.Lokasi) + ' · radius ' + (p.RadiusM || 300) + ' m</div><div class="kecil" style="margin-top:8px">' + (s.total || p.JumlahKavling || 0) + ' kavling · ' + (s.terjual || 0) + ' terjual · progres ' + (s.progres || 0) + '%</div><div class="baris bungkus" style="gap:6px;margin-top:10px"><button type="button" class="btn kecil" data-tambahunit="' + e(p.ID) + '">' + ik('plus') + 'Tambah unit</button><button type="button" class="btn lembut mini" data-ubah="' + e(p.ID) + '">' + ik('edit', 'kecil') + 'Ubah</button><button type="button" class="btn lembut mini" data-blok="' + e(p.ID) + '">' + ik('layers', 'kecil') + 'Blok</button><a class="btn hantu mini" href="#/kavling?p=' + e(p.ID) + '">' + ik('map', 'kecil') + 'Peta</a></div></div></div></div>'; }).join('') + '</div>' +
           '<div class="kartu pad"><h3>Ubah satu unit</h3><p class="redup kecil" style="margin:4px 0 12px">Ubah harga, tipe, status khusus (tidak dijual / kapling / kantor / belum rilis), pengawas, atau target unit.</p><div class="baris bungkus" style="gap:8px"><input class="inp" id="kode-unit" placeholder="Kode unit, mis. AKP2-T3-A-012" style="max-width:320px"><button type="button" class="btn" data-unit>' + ik('edit') + 'Ubah unit</button></div></div>';
       });
     },
@@ -348,6 +348,50 @@
           aksi: function (v) { return API.tulis('panel.unitSimpan', Object.assign({ proyekId: proyekId }, v)); } }).then(selesai);
       }
       ctx.on('click', '[data-tambahunit]', function (b) { formUnitBaru(b.dataset.tambahunit); });
+      /* Kelola blok: ganti nama / hapus blok yang semua unitnya belum terpakai */
+      function kelolaBlok(proyekId) {
+        API.baca('panel.blokDaftar', { proyekId: proyekId }, { segar: true }).then(function (d) {
+          var daftar = d.blok || [], pr = d.proyek || {};
+          var baris = daftar.map(function (b, i) {
+            var bersih = !b.terpakai, rentang = b.min !== null ? ' · nomor ' + b.min + (b.max !== b.min ? '–' + b.max : '') : '';
+            return '<div class="baris rata bungkus" style="gap:10px;padding:12px 0;border-top:1px solid var(--garis)"><div class="tumbuh" style="min-width:200px"><b>Blok ' + e(b.blok) + '</b>' + (b.tahap ? ' <span class="redup kecil">· ' + e(b.tahap) + '</span>' : '') +
+              '<div class="redup kecil">' + b.jumlah + ' unit' + rentang + '</div>' +
+              (bersih ? A.chip('Belum terpakai — bisa diubah', 'ok kecil', true) : '<div class="kecil" style="margin-top:4px;color:var(--warn-teks)">' + b.terpakai + ' unit terpakai (' + e(b.alasan.join(', ')) + ') — tidak bisa diubah atau dihapus</div>') + '</div>' +
+              '<div class="baris" style="gap:6px"><button type="button" class="btn lembut mini" data-blok-ubah="' + i + '"' + (bersih ? '' : ' disabled') + '>' + ik('edit', 'kecil') + 'Ganti nama</button><button type="button" class="btn bahaya mini" data-blok-hapus="' + i + '"' + (bersih ? '' : ' disabled') + '>' + ik('trash', 'kecil') + 'Hapus</button></div></div>';
+          }).join('');
+          var m = UI.modal({ judul: 'Kelola blok · ' + (pr.kode || ''), sub: pr.nama || '', ikon: 'layers', ikonKelas: 'tint', lebar: true,
+            isi: '<div class="blok-sub kecil" style="margin-bottom:6px">Ganti nama atau hapus blok yang keliru dibuat. Hanya blok yang semua unitnya belum terpakai (belum ada konsumen, progres, foto, QC, laporan, transaksi keuangan, atau permintaan material) yang bisa diubah.</div>' +
+              (baris || UI.kosong('Belum ada unit', 'Tambah unit lewat tombol Tambah unit atau Tambah unit massal.')),
+            kaki: '<button type="button" class="btn" data-tutup>Tutup</button>' });
+          m.isi.addEventListener('click', function (ev) {
+            var t = ev.target.closest('[data-blok-ubah],[data-blok-hapus]'); if (!t || t.disabled) return;
+            var b = daftar[Number(t.dataset.blokUbah !== undefined ? t.dataset.blokUbah : t.dataset.blokHapus)], dasar = { proyekId: pr.id, tahapId: b.tahapId, blok: b.blok };
+            m.tutup();
+            if (t.dataset.blokUbah !== undefined) {
+              A.mintaIsian({ judul: 'Ganti nama Blok ' + b.blok, sub: pr.nama, ikon: 'edit', ok: 'Lanjut',
+                info: 'Semua ' + b.jumlah + ' unit di blok ini pindah ke nama blok baru, dan kode unitnya ikut berubah. Kalau nama baru sudah dipakai blok lain dengan nomor berbeda, keduanya digabung.',
+                bidang: [{ k: 'blokBaru', l: 'Nama blok baru', wajib: true, ph: 'mis. B', bantu: 'Huruf dan angka saja, tanpa spasi.' }, { k: 'alasan', l: 'Alasan', tipe: 'area', wajib: true, ph: 'mis. salah ketik nama blok' }]
+              }).then(function (v) {
+                if (!v) return;
+                var nama = String(v.blokBaru).trim().toUpperCase();
+                if (!/^[A-Z0-9]{1,10}$/.test(nama)) { UI.toast('Nama blok hanya huruf dan angka, tanpa spasi (maks 10).', 'warn'); return; }
+                A.mintaPin({ judul: 'Konfirmasi ganti nama blok', ringkas: 'Blok ' + e(b.blok) + ' → Blok ' + e(nama) + ' · ' + b.jumlah + ' unit',
+                  aksi: function (pin) { return API.tulis('panel.blokUbah', Object.assign({ blokBaru: nama, alasan: v.alasan, pinKonfirmasi: pin }, dasar)); } }).then(selesai);
+              });
+            } else {
+              A.mintaIsian({ judul: 'Hapus Blok ' + b.blok, sub: pr.nama, bahaya: true, ikon: 'trash', ok: 'Lanjut',
+                info: b.jumlah + ' unit di blok ini dihapus permanen dari data proyek dan tidak bisa dibatalkan. Penghapusan tercatat di audit log. Setelah itu Anda bisa membuat ulang blok yang benar lewat Tambah unit massal.',
+                bidang: [{ k: 'alasan', l: 'Alasan penghapusan', tipe: 'area', wajib: true, ph: 'mis. blok salah dibuat' }]
+              }).then(function (v) {
+                if (!v) return;
+                A.mintaPin({ judul: 'Konfirmasi hapus blok', ringkas: 'Hapus Blok ' + e(b.blok) + ' · ' + b.jumlah + ' unit · ' + e(pr.nama || ''),
+                  aksi: function (pin) { return API.tulis('panel.blokHapus', Object.assign({ alasan: v.alasan, pinKonfirmasi: pin }, dasar)); } }).then(selesai);
+              });
+            }
+          });
+        }, UI.galat);
+      }
+      ctx.on('click', '[data-blok]', function (b) { kelolaBlok(b.dataset.blok); });
       ctx.on('click', '[data-baru]', function () { form(null); });
       ctx.on('click', '[data-ubah]', function (b) { form(A.proyek(b.dataset.ubah)); });
       ctx.on('click', '[data-massal]', function () {

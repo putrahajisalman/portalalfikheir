@@ -14,7 +14,7 @@
     loginJudul: 'Kelola penjualan, KPR, dan pembangunan dalam satu aplikasi terintegrasi.',
     loginSub: 'Sistem operasional internal properti yang terverifikasi, aman, dan anti-manipulasi data.',
     loginPoin: [{ ikon: 'kanban', judul: 'Pipeline KPR & SLA Bank Real-time', sub: 'Monitoring SLA 11 tahap pengajuan berkas bank' }, { ikon: 'map', judul: 'Peta Kavling Interaktif & Status Unit', sub: 'Denah site plan live dengan penguncian booking' }, { ikon: 'shield', judul: 'Verifikasi Progres Konstruksi & Foto GPS', sub: 'Validasi lapangan berbasis kamera langsung & geotag' }],
-    tema: null, aset: {}, versi: '1.3.0'
+    tema: null, aset: {}, versi: '1.3.2'
   };
   var MENU_IKON = { grid: 'grid', users: 'users', kanban: 'kanban', map: 'map', hammer: 'hammer', wallet: 'wallet', box: 'box', chart: 'chart', trophy: 'trophy', file: 'file', stamp: 'stamp', settings: 'settings' };
 
@@ -59,7 +59,7 @@
     app.innerHTML = '<div class="login">' +
       '<section class="login-kiri" aria-label="Tentang aplikasi">' + ((idn.aset || {}).LATAR_LOGIN ? [A.urlBerkas(idn.aset.LATAR_LOGIN)] : []).concat(['assets/demo/arsitektur-1.svg', 'assets/demo/arsitektur-2.svg', 'assets/demo/arsitektur-3.svg']).map(function (src, i) { return '<div class="slide' + (i === 0 ? ' aktif' : '') + '" style="background-image:url(\'' + e(src) + '\')"></div>'; }).join('') + '<div class="pola"></div>' +
       '<div><div class="kartu-logo reveal"><img data-logo src="' + e(A.logoUrl()) + '" alt="Logo"><div><b>' + e(idn.nama) + '</b><small>' + e(idn.tagline || '') + '</small></div></div></div>' +
-      '<div style="margin-top:auto;padding-top:40px"><span class="pil-kaca reveal" style="animation-delay:.1s"><i class="titik"></i>Sistem aktif · v' + e(idn.versi || '1.3.0') + (demoMode ? ' · Mode Demo' : '') + '</span>' +
+      '<div style="margin-top:auto;padding-top:40px"><span class="pil-kaca reveal" style="animation-delay:.1s"><i class="titik"></i>Sistem aktif · v' + e(idn.versi || '1.3.2') + (demoMode ? ' · Mode Demo' : '') + '</span>' +
       '<h1 class="reveal" style="animation-delay:.18s">' + e(idn.loginJudul) + '</h1><p class="sub reveal" style="animation-delay:.28s">' + e(idn.loginSub) + '</p>' +
       '<div class="tumpuk fitur-daftar" style="gap:12px;margin-top:30px;max-width:560px">' + poin.map(function (p, i) { return '<div class="fitur-kaca reveal" style="animation-delay:' + (.38 + i * .05) + 's"><span class="ubin-ikon">' + ik(A.ikonAda(p.ikon) ? p.ikon : 'sparkle') + '</span><div><b>' + e(p.judul) + '</b><small>' + e(p.sub) + '</small></div></div>'; }).join('') + '</div></div>' +
       '<div class="kaki-kiri" style="margin-top:36px;font-size:12.5px;opacity:.8">© ' + new Date().getFullYear() + ' ' + e(idn.perusahaan || idn.nama) + '. Seluruh aktivitas tercatat di audit log berantai.</div></section>' +

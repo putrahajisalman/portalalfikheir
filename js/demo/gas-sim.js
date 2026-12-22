@@ -194,6 +194,7 @@
         return api;
       };
       api.deleteRow = function (r) { var s = sh(); s.data.splice(r - 1, 1); s.maxRows--; return api; };
+      api.deleteRows = function (r, n) { var s = sh(); if (s.maxRows - n < 2) throw new Error('Sorry, it is not possible to delete all non-frozen rows.'); s.data.splice(r - 1, n); s.maxRows -= n; return api; };
       api.clear = function () { sh().data = []; return api; };
       api.getSheetId = function () { return sh().id; };
       ['setFrozenRows', 'autoResizeColumns', 'setColumnWidth', 'setColumnWidths', 'hideSheet', 'setTabColor', 'activate', 'protect'].forEach(function (m) { api[m] = function () { return api; }; });

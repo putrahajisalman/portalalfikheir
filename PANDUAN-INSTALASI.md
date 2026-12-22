@@ -1,4 +1,4 @@
-# Panduan Instalasi — Alfi Kheir Property v1.3.0
+# Panduan Instalasi — Alfi Kheir Property v1.3.2
 
 Aplikasi terdiri dari dua bagian yang dipasang terpisah:
 
@@ -158,6 +158,7 @@ PIN tidak pernah disimpan — yang tersimpan hanya hash + salt di sheet `Penggun
 | `rotasiSecretSesi` | Keluarkan semua pengguna dari semua perangkat (mis. curiga token bocor) |
 | `cekIntegritasAudit` | Periksa rantai hash Audit Log sekarang |
 | `perbaikiRantaiAudit` | **Baru v1.3.0.** Pulihkan rantai audit yang terlanjur putus. Isi catatan tidak diubah; perbaikannya sendiri tercatat sebagai baris `RANTAI_DIPERBAIKI` |
+| `diagnosaData` | **Baru v1.3.2.** Hanya membaca: tunjukkan letak rantai audit yang putus, serta nomor data yang ganda atau loncat |
 | `pasangTrigger` | Pasang ulang trigger bila terhapus |
 | `matikanKeepWarm` | Hentikan pemanasan server per menit (hemat kuota) |
 | `cekPerforma` | Ringkasan ukuran data, trigger, kuota |
@@ -289,7 +290,7 @@ Bawaannya semua menyala. Matikan yang tidak dikehendaki, lalu Simpan dengan PIN.
 
 ### 14b. Perbaikan rantai audit
 
-Peringatan "integritas terganggu" yang muncul berulang disebabkan cacat penulisan: nilai rantai dibaca di awal permintaan, lalu dipakai lagi di akhir, sehingga dua permintaan yang berbarengan bisa menyambung dari titik yang sama. Sejak v1.3.0 nilainya dibaca ulang di dalam kunci, tepat sebelum ditulis.
+Peringatan "integritas terganggu" yang muncul berulang disebabkan cacat penulisan: nilai rantai dibaca di awal permintaan, lalu dipakai lagi di akhir, sehingga dua permintaan yang berbarengan bisa menyambung dari titik yang sama. Sejak v1.3.0 nilainya dibaca ulang di dalam kunci, tepat sebelum ditulis. **Perbaikan ini ternyata belum cukup; penyebab yang tersisa ditutup di v1.3.2, lihat bagian 16.**
 
 Rantai yang **sudah terlanjur putus** tidak hilang sendiri. Jalankan sekali dari editor Apps Script: pilih fungsi **`perbaikiRantaiAudit`** → ▶ Jalankan → baca Log eksekusi. Isi catatan tidak diubah, hanya sidik jarinya dihitung ulang, dan perbaikannya tercatat sebagai baris `RANTAI_DIPERBAIKI` berisi tanggal dan jumlah baris.
 
@@ -340,3 +341,54 @@ Yang ditolak sistem: menghapus akun Direktur, menghapus akun sendiri, menghapus 
 Peran yang Anda buat sendiri di **Peran & izin** dan belum diberi label kini tampil rapi, bukan sebagai kunci huruf besar: `MANAGER` menjadi *Manager*, `KEPALA_TIM` menjadi *Kepala Tim*.
 
 Peran bawaan **Manager** memakai kunci `MANAGER`. Kalau Anda sudah terlanjur membuat peran bernama `MANAGER` sendiri di v1.2.0, akun yang memakainya **langsung menjadi peran Manager bawaan** setelah pembaruan — tidak ada peran kembar dan tidak perlu memindahkan akun. Izin yang pernah Anda setel sendiri tetap dipakai; izin yang belum pernah disetel mengikuti bawaan Manager (semuanya menyala). Periksa sekali di **Peran & izin → Manager** setelah memperbarui, lalu matikan yang tidak dikehendaki.
+
+## 15. Baru di v1.3.1
+
+### 15a. Kelola blok: ganti nama & hapus blok
+
+Di **Panel Kontrol → Proyek & unit**, tiap kartu proyek kini punya tombol **Blok**. Tombol itu membuka daftar semua blok di proyek tersebut beserta jumlah unit dan rentang nomornya. Tiap blok punya dua tombol:
+
+- **Ganti nama** memindahkan semua unit di blok itu ke nama blok baru. Kode unitnya ikut berubah, misalnya `AKP2-T1-A-001` menjadi `AKP2-T1-B-001`. Kalau nama baru sudah dipakai blok lain dengan nomor yang berbeda, keduanya digabung. Kalau ada nomor yang sama, sistem menolak.
+- **Hapus** menghapus semua unit di blok itu secara permanen dari data proyek. Sesudahnya blok yang benar bisa dibuat ulang lewat **Tambah unit massal** dengan nama dan nomor yang sama.
+
+Keduanya hanya untuk Direktur, wajib diisi alasannya, meminta konfirmasi PIN, dan tercatat di audit log (`BLOK_UBAH` / `BLOK_HAPUS`, lengkap dengan daftar kode unitnya).
+
+**Hanya blok yang semua unitnya belum terpakai yang bisa diubah atau dihapus.** Unit dianggap terpakai bila sudah punya salah satu dari: transaksi konsumen (termasuk yang sudah dibatalkan), status jual selain *Tersedia*, progres atau foto pembangunan, QC, laporan harian, transaksi keuangan, atau permintaan material. Kode unit itu dirujuk oleh data tersebut, jadi mengubah atau menghapusnya akan memutus riwayatnya. Blok yang terpakai tetap tampil di daftar, tombolnya nonaktif, dan alasannya disebutkan. Unit terpakai yang tidak dipakai lagi bisa ditandai **Tidak dijual** lewat *Ubah satu unit*.
+
+### 15b. Perbaikan "Ubah satu unit"
+
+Tombol **Ubah unit** di kartu *Ubah satu unit* sebelumnya selalu gagal dengan pesan "Proyek tidak ditemukan." (sudah begitu sejak v1.2.0). Sekarang tersimpan sebagaimana mestinya. Segmen unit Komersial juga tidak lagi tertimpa menjadi Subsidi saat unitnya diubah.
+
+### 15c. Memperbarui dari v1.3.0
+
+1. Tempel ulang **`Kode.gs`** dan **`Panel.gs`**. Berkas `.gs` lain tidak berubah.
+2. **Deploy → Manage deployments → ✏ Edit → Versi: Versi baru → Deploy.** `setupAppEnvironment` tidak perlu dijalankan karena tidak ada kolom atau sheet baru.
+3. Salin ke folder repo frontend hanya berkas yang berubah: `index.html`, `verifikasi.html`, `sw.js`, `js/app.js`, `js/pages/panel.js`, `js/demo/backend.js`, `js/demo/gas-sim.js`. **Jangan menimpa `js/config.js`**: berkas di paket berisi URL contoh, dan kalau ikut tertimpa, situs akan masuk Mode Demo. Lalu `git add .` → `git commit -m "v1.3.1"` → `git push`, dan minta staf menekan Ctrl+Shift+R.
+
+## 16. Baru di v1.3.2 — peringatan integritas yang selalu muncul lagi
+
+### 16a. Penyebabnya
+
+Google Sheets menunda penulisan. Backend melepas kunci sebelum tulisannya benar-benar tersimpan, sehingga permintaan berikutnya melihat baris terakhir yang lama dan **menimpa** baris audit yang baru ditulis. Setup ulang tidak menolong karena penyebabnya ada di kode, bukan di datanya. Selain itu, pemeriksa integritas berjalan tanpa kunci sehingga bisa memberi alarm palsu bila ada yang sedang menyimpan.
+
+Sejak v1.3.2 semua penulisan lewat satu pintu: data dibaca ulang setelah kunci didapat, dan tulisan dipastikan tersimpan sebelum kunci dilepas.
+
+### 16b. Memperbarui dari v1.3.0 atau v1.3.1 (urutannya penting)
+
+1. Tempel ulang **`Kode.gs`**, **`Panel.gs`**, **`Setup.gs`**, dan **`Notifikasi.gs`** → Simpan.
+2. **Deploy → Manage deployments → ✏ Edit → Versi: Versi baru → Deploy.** Tanpa langkah ini situs tetap memakai kode lama dan rantainya akan putus lagi.
+3. Pastikan versi barunya aktif: buka `URL-exec-Anda?action=publik.identitas` di browser. Di bagian akhir harus tertulis `"v":"1.3.2"`.
+4. Di editor, jalankan **`diagnosaData`** dan simpan isi Log eksekusinya. Fungsi ini hanya membaca.
+5. Jalankan **`perbaikiRantaiAudit`** satu kali. Peringatan di dashboard hilang setelah halaman dimuat ulang.
+6. Unggah frontend baru (`git add .` → `git commit -m "v1.3.2"` → `git push`), lalu Ctrl+Shift+R.
+
+`setupAppEnvironment` dan `mulaiDataProduksi` **tidak perlu** dijalankan.
+
+### 16c. Membaca hasil diagnosaData
+
+| Baris di log | Artinya |
+| :-- | :-- |
+| Sambungan putus | Catatan audit tertimpa karena penyimpanan bersamaan. Catatan yang tertimpa tidak bisa dikembalikan; `perbaikiRantaiAudit` menyambung yang masih ada. |
+| Isi baris berubah setelah dicatat | Ada yang mengedit sheet Audit_Log langsung di spreadsheet. |
+| NOMOR GANDA | Dua data tersimpan bersamaan dan mendapat nomor yang sama di versi lama. Perlu ditinjau sebelum diperbaiki; jangan diubah manual di spreadsheet. |
+| Nomor loncat | Sering kali wajar, misalnya penyimpanan yang dibatalkan. |

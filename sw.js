@@ -5,16 +5,16 @@
  * • Strategi: aset inti dipasang saat install; aset lain stale-while-revalidate.
  * • Naikkan VERSI bersamaan dengan ?v= di index.html setiap rilis.
  * ===================================================================== */
-var VERSI = 'akp-1.3.0';
+var VERSI = 'akp-1.3.2';
 var VENDOR = 'akp-human-3.3.6';   // pustaka & model pengenal wajah (±11 MB): disimpan terpisah, tidak diunduh ulang tiap rilis
 var INTI = [
   './', 'index.html', 'verifikasi.html', 'manifest.webmanifest',
-  'css/app.css?v=1.3.0',
-  'js/config.js?v=1.3.0', 'js/lib/qr.js?v=1.3.0', 'js/core/ikon.js?v=1.3.0', 'js/core/mr.js?v=1.3.0', 'js/core/api.js?v=1.3.0',
-  'js/core/ui.js?v=1.3.0', 'js/core/grafik.js?v=1.3.0',
-  'js/pages/dashboard.js?v=1.3.0', 'js/pages/konsumen.js?v=1.3.0', 'js/pages/kavling.js?v=1.3.0', 'js/pages/bangun.js?v=1.3.0',
-  'js/pages/keuangan.js?v=1.3.0', 'js/pages/analitik.js?v=1.3.0', 'js/pages/dokumen.js?v=1.3.0', 'js/pages/panel.js?v=1.3.0',
-  'js/pages/lain.js?v=1.3.0', 'js/pages/absensi.js?v=1.3.0', 'js/wajah.js?v=1.3.0', 'js/pwa.js?v=1.3.0', 'js/app.js?v=1.3.0', 'js/verifikasi.js?v=1.3.0',
+  'css/app.css?v=1.3.2',
+  'js/config.js?v=1.3.2', 'js/lib/qr.js?v=1.3.2', 'js/core/ikon.js?v=1.3.2', 'js/core/mr.js?v=1.3.2', 'js/core/api.js?v=1.3.2',
+  'js/core/ui.js?v=1.3.2', 'js/core/grafik.js?v=1.3.2',
+  'js/pages/dashboard.js?v=1.3.2', 'js/pages/konsumen.js?v=1.3.2', 'js/pages/kavling.js?v=1.3.2', 'js/pages/bangun.js?v=1.3.2',
+  'js/pages/keuangan.js?v=1.3.2', 'js/pages/analitik.js?v=1.3.2', 'js/pages/dokumen.js?v=1.3.2', 'js/pages/panel.js?v=1.3.2',
+  'js/pages/lain.js?v=1.3.2', 'js/pages/absensi.js?v=1.3.2', 'js/wajah.js?v=1.3.2', 'js/pwa.js?v=1.3.2', 'js/app.js?v=1.3.2', 'js/verifikasi.js?v=1.3.2',
   'assets/img/logo.png', 'assets/img/logo-ikon.png', 'assets/img/favicon.png'
 ];
 
